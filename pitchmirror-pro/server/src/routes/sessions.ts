@@ -1,0 +1,172 @@
+import { Router } from "express";
+import { withUser, type AuthedRequest } from "../auth.js";
+import { buildAnalysis } from "../analysis.js";
+import type { Mode, TimelinePin, VisionMetrics } from "../analysisHelpers.js";
+import { db, randomId, subscriptionActive, type ReportRow } from "../db/index.js";
+
+export const sessionsRouter = Router();
+
+const MODES: Mode[] = ["thesis", "job", "ielts", "pitch", "custom"];
+
+function serialiseReport(row: ReportRow, unlocked: boolean): Record<string, unknown> {
+  const parsed = JSON.parse(row.report_json) as Record<string, unknown>;
+  return {
+    ...parsed,
+    id: row.id,
+    shareCode: row.share_code,
+    unlocked,
+    createdAt: new Date(row.created_at.replace(" ", "T") + "Z").getTime(),
+    videoKey: undefined,
+  };
+}
+
+sessionsRouter.post("/analyze", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const body = req.body ?? {};
+  const mode = MODES.includes(body.mode) ? (body.mode as Mode) : "custom";
+  const prompt = String(body.prompt ?? "").slice(0, 2000);
+  const metrics = (body.metrics ?? {}) as VisionMetrics;
+  const pins = Array.isArray(body.pins) ? (body.pins as TimelinePin[]) : [];
+
+  if (!prompt || typeof metrics.wpm !== "number") {
+    res.status(400).json({ statusCode: "E1312", statusDetail: "prompt and metrics are required." });
+    return;
+  }
+
+  const analysis = buildAnalysis(mode, prompt, metrics, pins);
+  const createdAt = Date.now();
+  const sessionId = randomId("s-");
+  const reportId = randomId("r-");
+  const shareCode = randomId("").slice(0, 12).toUpperCase();
+
+  const report = {
+    id: reportId,
+    shareCode,
+    mode,
+    prompt,
+    createdAt,
+    unlocked: false,
+    metrics,
+    analysis,
+  };
+
+  db.prepare(
+    `INSERT INTO sessions (id, user_id, mode, prompt_text, duration_sec, vision_summary_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(sessionId, user.id, mode, prompt, Math.round(metrics.durationSec ?? 0), JSON.stringify(metrics));
+
+  db.prepare(
+    `INSERT INTO reports (id, session_id, user_id, unlocked, readiness_score, ielts_band_json, report_json, share_code)
+     VALUES (?, ?, ?, 0, ?, ?, ?, ?)`,
+  ).run(
+    reportId,
+    sessionId,
+    user.id,
+    analysis.readinessScore,
+    analysis.ieltsBand ? JSON.stringify(analysis.ieltsBand) : null,
+    JSON.stringify({ ...report, videoKey: undefined }),
+    shareCode,
+  );
+
+  res.json({ statusCode: "S1000", report });
+});
+
+sessionsRouter.get("/reports", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const rows = db
+    .prepare("SELECT * FROM reports WHERE user_id = ? ORDER BY created_at DESC LIMIT 50")
+    .all(user.id) as ReportRow[];
+  const active = subscriptionActive(user);
+  res.json({
+    statusCode: "S1000",
+    reports: rows.map((row) => serialiseReport(row, Boolean(row.unlocked) || active)),
+  });
+});
+
+sessionsRouter.get("/reports/:id", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const row = db.prepare("SELECT * FROM reports WHERE id = ?").get(req.params.id) as
+    | ReportRow
+    | undefined;
+  if (!row || row.user_id !== user.id) {
+    res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
+    return;
+  }
+  const unlocked = Boolean(row.unlocked) || subscriptionActive(user);
+  res.json({ statusCode: "S1000", report: serialiseReport(row, unlocked) });
+});
+
+sessionsRouter.post("/sessions/:id/schedule", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const scheduled = String(req.body?.scheduledInterviewAt ?? "");
+  if (!scheduled) {
+    res.status(400).json({ statusCode: "E1312", statusDetail: "scheduledInterviewAt is required." });
+    return;
+  }
+  db.prepare("UPDATE sessions SET scheduled_interview_at = ? WHERE id = ? AND user_id = ?").run(
+    scheduled,
+    req.params.id,
+    user.id,
+  );
+  res.json({ statusCode: "S1000", statusDetail: "Success" });
+});
+
+sessionsRouter.get("/mentor-feedback", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const rows = db
+    .prepare(
+      `SELECT m.* FROM mentor_feedback m JOIN reports r ON r.id = m.report_id
+       WHERE r.user_id = ? ORDER BY m.received_at DESC LIMIT 20`,
+    )
+    .all(user.id);
+  res.json({ statusCode: "S1000", feedback: rows });
+});
+
+sessionsRouter.get("/webhooks/logs", (_req, res) => {
+  const rows = db
+    .prepare("SELECT * FROM webhook_logs ORDER BY id DESC LIMIT 40")
+    .all() as Array<{
+      id: number;
+      channel: string;
+      direction: string;
+      masked_payload_json: string;
+      status_code: string | null;
+      created_at: string;
+    }>;
+  res.json({
+    statusCode: "S1000",
+    logs: rows.map((r) => ({
+      id: `srv-wh-${r.id}`,
+      channel: r.channel,
+      direction: r.direction,
+      status: `200 OK · ${r.status_code ?? "S1000"}`,
+      at: new Date(r.created_at.replace(" ", "T") + "Z").getTime(),
+      payload: JSON.parse(r.masked_payload_json),
+    })),
+  });
+});
+
+sessionsRouter.get("/sms/logs", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const rows = db
+    .prepare("SELECT * FROM sms_log WHERE user_id = ? OR user_id IS NULL ORDER BY id DESC LIMIT 30")
+    .all(user.id) as Array<{
+      id: number;
+      direction: "in" | "out";
+      peer: string;
+      text: string;
+      status: "delivered" | "sent" | "failed";
+      created_at: string;
+    }>;
+  res.json({
+    statusCode: "S1000",
+    sms: rows.map((r) => ({
+      id: `srv-sms-${r.id}`,
+      direction: r.direction,
+      peer: r.peer,
+      text: r.text,
+      status: r.status,
+      at: new Date(r.created_at.replace(" ", "T") + "Z").getTime(),
+    })),
+  });
+});

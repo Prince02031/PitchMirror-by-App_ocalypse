@@ -1,0 +1,517 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Bell,
+  CheckCircle2,
+  ChevronRight,
+  Copy,
+  Download,
+  Gauge,
+  MessageSquare,
+  ShieldCheck,
+  Timer,
+  TrendingUp,
+} from "lucide-react";
+import {
+  CategoryScale,
+  Chart as ChartJS,
+  Filler,
+  Legend,
+  LinearScale,
+  LineElement,
+  PointElement,
+  Tooltip,
+} from "chart.js";
+import { Line } from "react-chartjs-2";
+import { Card, Chip, Progress, SectionHead, Toast } from "../components/ui";
+import { clamp, fmtClock, maskMsisdn, relTime } from "../lib/format";
+import { api } from "../lib/api";
+import { navigate } from "../lib/router";
+import { useStore } from "../lib/store";
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
+
+function toLocalInput(ts: number): string {
+  const date = new Date(ts - new Date().getTimezoneOffset() * 60000);
+  return date.toISOString().slice(0, 16);
+}
+
+export function ProgressScreen() {
+  const reports = useStore((s) => s.reports);
+  const subscription = useStore((s) => s.subscription);
+  const activateSubscription = useStore((s) => s.activateSubscription);
+  const stopSubscription = useStore((s) => s.stopSubscription);
+  const targetAt = useStore((s) => s.targetAt);
+  const setTarget = useStore((s) => s.setTarget);
+  const reminderOn = useStore((s) => s.reminderOn);
+  const setReminder = useStore((s) => s.setReminder);
+  const sms = useStore((s) => s.sms);
+  const addSms = useStore((s) => s.addSms);
+  const addWebhook = useStore((s) => s.addWebhook);
+  const account = useStore((s) => s.account);
+
+  const [now, setNow] = useState(Date.now());
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2400);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const sorted = useMemo(
+    () => reports.slice().sort((a, b) => a.createdAt - b.createdAt),
+    [reports],
+  );
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const velocity = last && first ? last.analysis.readinessScore - first.analysis.readinessScore : 0;
+  const avgWpm = sorted.length
+    ? Math.round(sorted.reduce((sum, r) => sum + r.metrics.wpm, 0) / sorted.length)
+    : 0;
+  const fillerDrop =
+    first && last && first.metrics.fillers > 0
+      ? Math.round((1 - last.metrics.fillers / first.metrics.fillers) * 100)
+      : 0;
+
+  const remaining = Math.max(0, targetAt - now);
+  const days = Math.floor(remaining / 86400000);
+  const hours = Math.floor((remaining % 86400000) / 3600000);
+  const mins = Math.floor((remaining % 3600000) / 60000);
+  const secs = Math.floor((remaining % 60000) / 1000);
+
+  const shareCode = (last?.shareCode ?? (last?.id ?? "pitch-demo").replace(/[^a-z0-9]/gi, "").slice(-12)).toUpperCase();
+  const tips = sms.filter((event) => event.direction === "in").slice(0, 3);
+
+  const chartData = {
+    labels: sorted.map((report) => new Date(report.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
+    datasets: [
+      {
+        label: "Readiness",
+        data: sorted.map((report) => report.analysis.readinessScore),
+        borderColor: "#a33900",
+        backgroundColor: "rgba(204,73,0,0.14)",
+        fill: true,
+        tension: 0.4,
+        pointRadius: 5,
+        pointBackgroundColor: "#a33900",
+        pointBorderColor: "#faf9f7",
+        pointBorderWidth: 2,
+      },
+      {
+        label: "Defense cutoff",
+        data: sorted.map(() => 70),
+        borderColor: "#e2bfb2",
+        borderDash: [6, 4],
+        pointRadius: 0,
+        fill: false,
+        tension: 0,
+      },
+    ],
+  };
+
+  const startPass = () => {
+    void api.subscribe(
+      "BDT 15.00 per week, auto-renewing, charged to the Banglalink balance. Unlimited reports. STOP anytime.",
+    );
+    activateSubscription();
+    addSms({
+      direction: "in",
+      peer: "21213",
+      text: "[PitchMirror] Weekly Prep Pass active at BDT 15.00/week. Unlimited mocks. Text STOP PM to 21213 to cancel.",
+      status: "delivered",
+    });
+    addWebhook({
+      path: "/api/applink/subscription/notify",
+      channel: "subscription",
+      status: "200 OK · S1000",
+      simulated: true,
+      payload: {
+        timeStamp: new Date().toISOString(),
+        version: "1.0",
+        applicationId: "APP_XXXXXX",
+        password: "***redacted***",
+        subscriberId: account.msisdn ?? "tel:8801988****120",
+        frequency: "weekly",
+        status: "REGISTERED",
+      },
+    });
+    setToast("Weekly Pass active — BDT 15 disclosed, STOP always available.");
+  };
+
+  const stopPass = () => {
+    void api.unsubscribe();
+    stopSubscription();
+    addSms({
+      direction: "in",
+      peer: "21213",
+      text: "[PitchMirror] Prep Pass cancelled. No further charges. You can re-subscribe anytime.",
+      status: "delivered",
+    });
+    addWebhook({
+      path: "/api/applink/subscription/notify",
+      channel: "subscription",
+      status: "200 OK · S1000",
+      simulated: true,
+      payload: {
+        timeStamp: new Date().toISOString(),
+        version: "1.0",
+        applicationId: "APP_XXXXXX",
+        password: "***redacted***",
+        subscriberId: account.msisdn ?? "tel:8801988****120",
+        frequency: "weekly",
+        status: "UNREGISTERED",
+      },
+    });
+    setToast("Opt-out recorded. Queued messages stopped.");
+  };
+
+  return (
+    <div className="space-y-5">
+      <SectionHead
+        eyebrow="Adaptive vocal intelligence"
+        title="My oral evolution & readiness velocity"
+        desc="Historical performance across thesis, corporate and IELTS sessions — all measured on this device."
+        right={
+          <button
+            onClick={() => {
+              const lines = ["mode,date,readiness,wpm,fillers,eye,posture"];
+              sorted.forEach((r) =>
+                lines.push(
+                  `${r.mode},${new Date(r.createdAt).toISOString()},${r.analysis.readinessScore},${r.metrics.wpm},${r.metrics.fillers},${r.metrics.eyeContact},${r.metrics.posture}`,
+                ),
+              );
+              const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+              const url = URL.createObjectURL(blob);
+              const anchor = document.createElement("a");
+              anchor.href = url;
+              anchor.download = "pitchmirror-progress.csv";
+              anchor.click();
+              URL.revokeObjectURL(url);
+              setToast("Progress exported as CSV.");
+            }}
+            className="btn-outline px-4 py-2 text-[13px]"
+          >
+            <Download size={15} /> Export telemetry
+          </button>
+        }
+      />
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-8">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="eyebrow">Readiness trajectory</p>
+              <h2 className="mt-1 font-serif text-2xl text-ink">Multi-session score progression</h2>
+            </div>
+            <Chip>
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              Baseline {first?.analysis.readinessScore ?? 0} → Peak {last?.analysis.readinessScore ?? 0}
+            </Chip>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded-lg bg-surface-2/70 p-3">
+              <p className="text-[11px] text-muted">Overall velocity</p>
+              <div className="mt-0.5 flex items-baseline gap-1">
+                <span className="metric text-2xl font-semibold text-primary">+{velocity}</span>
+                <span className="text-[11px] font-semibold text-primary">pts</span>
+              </div>
+            </div>
+            <div className="rounded-lg bg-surface-2/70 p-3">
+              <p className="text-[11px] text-muted">Average pace</p>
+              <div className="mt-0.5 flex items-baseline gap-1">
+                <span className="metric text-2xl font-semibold text-ink">{avgWpm}</span>
+                <span className="text-[11px] font-semibold text-accent">WPM</span>
+              </div>
+            </div>
+            <div className="rounded-lg bg-surface-2/70 p-3">
+              <p className="text-[11px] text-muted">Filler reduction</p>
+              <div className="mt-0.5 flex items-baseline gap-1">
+                <span className="metric text-2xl font-semibold text-accent">−{fillerDrop}%</span>
+                <span className="text-[11px] text-muted">vs first run</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 h-64 rounded-xl bg-white p-3 shadow-inner">
+            <Line
+              data={chartData}
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    position: "bottom",
+                    labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 10 } },
+                  },
+                  tooltip: { intersect: false, mode: "index" },
+                },
+                scales: {
+                  y: {
+                    min: 30,
+                    max: 100,
+                    grid: { color: "rgba(226,191,178,0.25)" },
+                    ticks: { stepSize: 10, font: { size: 10 } },
+                  },
+                  x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+                },
+              }}
+            />
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-soft">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck size={13} className="text-accent" /> Evaluated locally · MediaPipe + audio VAD
+            </span>
+            <span className="metric">share code {shareCode}</span>
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-4">
+          <div className="flex items-center justify-between">
+            <span className="eyebrow">High-stakes countdown</span>
+            <Chip tone="good">
+              <span className="h-1.5 w-1.5 animate-ping rounded-full bg-accent" /> armed
+            </Chip>
+          </div>
+          <h2 className="mt-1 font-serif text-2xl text-ink">Real viva / interview target</h2>
+          <p className="mt-1 text-[12px] text-muted">
+            One SMS cheat-sheet goes out 60 minutes before, powered by the scheduled SMS worker.
+          </p>
+
+          <div className="mt-3 rounded-xl bg-surface-2/70 p-3">
+            <label className="field-label" htmlFor="target">
+              Date &amp; time
+            </label>
+            <input
+              id="target"
+              type="datetime-local"
+              value={toLocalInput(targetAt)}
+              onChange={(event) => {
+                const value = new Date(event.target.value).getTime();
+                if (!Number.isNaN(value)) setTarget(value);
+              }}
+              className="input metric mt-1 text-[13px]"
+            />
+            <div className="mt-3 flex items-center justify-between rounded-lg bg-white p-2 shadow-sm">
+              {[
+                [days, "days"],
+                [hours, "hrs"],
+                [mins, "mins"],
+                [secs, "secs"],
+              ].map(([value, label]) => (
+                <div key={String(label)} className="flex flex-col items-center">
+                  <span className="metric text-xl font-semibold text-primary">
+                    {String(value).padStart(2, "0")}
+                  </span>
+                  <span className="text-[9px] uppercase tracking-wider text-soft">{label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[13px] font-semibold text-ink">1-hour pre-viva SMS</p>
+              <p className="text-[11px] text-muted">
+                To {maskMsisdn(account.msisdn)} · {reminderOn ? "armed" : "paused"}
+              </p>
+            </div>
+            <label className="relative mt-1 inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                checked={reminderOn}
+                onChange={(event) => setReminder(event.target.checked)}
+                className="peer sr-only"
+              />
+              <span className="h-6 w-11 rounded-full bg-surface-4 transition peer-checked:bg-primary" />
+              <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
+            </label>
+          </div>
+
+          <button
+            onClick={() => setToast("Reminder rescheduled for the selected slot.")}
+            className="btn-ghost mt-3 w-full py-2 text-[12px]"
+          >
+            <Bell size={14} /> Reschedule reminder
+          </button>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-6">
+          <div className="flex items-center justify-between">
+            <p className="eyebrow">Crowdsourced intelligence</p>
+            <Chip>shortcode 21213</Chip>
+          </div>
+          <h2 className="mt-1 font-serif text-2xl text-ink">Mentor &amp; peer SMS tips</h2>
+          <p className="mt-1 text-[12px] text-muted">
+            Advisors text <span className="metric text-ink">PM FEEDBACK [CODE] [MESSAGE]</span>; the MO
+            webhook writes it to the report.
+          </p>
+
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-2/70 p-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-soft">Your share code</p>
+              <p className="metric text-lg font-semibold tracking-wider text-primary">{shareCode}</p>
+            </div>
+            <button
+              onClick={() => {
+                void navigator.clipboard.writeText(shareCode);
+                setToast("Share code copied.");
+              }}
+              className="btn-ghost px-3 py-1.5 text-[11px]"
+            >
+              <Copy size={13} /> Copy
+            </button>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            {tips.length === 0 ? (
+              <p className="rounded-lg bg-surface-2/60 p-3 text-[12px] text-muted">
+                No tips yet. Text PM FEEDBACK from a mentor handset.
+              </p>
+            ) : (
+              tips.map((tip) => (
+                <div key={tip.id} className="rounded-lg bg-surface-2/60 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                      <MessageSquare size={13} className="text-primary" /> {tip.peer}
+                    </span>
+                    <Chip>{relTime(tip.at)}</Chip>
+                  </div>
+                  <p className="mt-1 text-[12px] italic leading-relaxed text-muted">{tip.text}</p>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="mt-3 flex items-center justify-between text-[10px] text-soft">
+            <span>Synced from carrier inbound webhook · tips unverified</span>
+            <button onClick={() => navigate("/simulator")} className="flex items-center gap-0.5 text-primary hover:underline">
+              Manage <ChevronRight size={12} />
+            </button>
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-6">
+          <div className="flex items-center justify-between">
+            <p className="eyebrow">Direct carrier billing</p>
+            <Chip tone={subscription.active ? "good" : "neutral"}>
+              {subscription.active ? "active" : "not subscribed"}
+            </Chip>
+          </div>
+          <h2 className="mt-1 font-serif text-2xl text-ink">Banglalink Prep Pass</h2>
+          <p className="mt-1 text-[12px] text-muted">
+            Direct-to-SIM charging. No debit card, no bKash manual pin, no hidden fees.
+          </p>
+
+          <div className="mt-3 rounded-xl bg-gradient-to-br from-surface-2 via-surface-3 to-surface-4 p-4">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <span className={subscription.active ? "h-2.5 w-2.5 rounded-full bg-accent" : "h-2.5 w-2.5 rounded-full bg-line"} />
+                {subscription.active ? "Active Prep Pass" : "No active pass"}
+              </span>
+              <span className="metric text-xl font-semibold text-primary">BDT 15 <span className="text-[11px] font-normal text-muted">/ 7 days</span></span>
+            </div>
+            {subscription.active ? (
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded bg-white/80 p-2">
+                  <p className="text-soft">Next renewal</p>
+                  <p className="metric font-semibold text-ink">
+                    {subscription.renewsAt ? new Date(subscription.renewsAt).toLocaleDateString() : "—"}
+                  </p>
+                </div>
+                <div className="rounded bg-white/80 p-2">
+                  <p className="text-soft">Charged SIM</p>
+                  <p className="metric font-semibold text-ink">{maskMsisdn(account.msisdn)}</p>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-[12px] text-muted">
+                Unlock every report and trendline for the price of a cup of tea per week.
+              </p>
+            )}
+            <div className="mt-3 flex items-center gap-2">
+              {subscription.active ? (
+                <button onClick={stopPass} className="btn-danger flex-1 py-2 text-[12px]">
+                  STOP subscription
+                </button>
+              ) : (
+                <button onClick={startPass} className="btn-primary flex-1 py-2 text-[12px]">
+                  Start BDT 15/week
+                </button>
+              )}
+              <span className="metric rounded-full bg-white px-3 py-2 text-[10px] text-muted">
+                *121*4*2# · STOP PM
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            <div className="rounded-lg bg-surface-2/60 p-3 text-[12px] text-muted">
+              <p className="flex items-center gap-1.5 font-semibold text-ink">
+                <Timer size={13} className="text-primary" /> Honest zero-lock-in
+              </p>
+              <p className="mt-1">
+                One tap or carrier USSD stops renewal. No retention survey, no penalty fee.
+              </p>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-soft">
+              <span>Compliant with BTRC VAS guidance</span>
+              <span className="flex items-center gap-1">
+                <Gauge size={12} /> BDT only
+              </span>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="eyebrow">Session history</p>
+            <h2 className="mt-1 font-serif text-2xl text-ink">All runs</h2>
+          </div>
+          <Chip>
+            <TrendingUp size={13} /> {sorted.length} evaluated
+          </Chip>
+        </div>
+        <div className="mt-3 divide-y divide-line/20">
+          {reports.map((report) => (
+            <button
+              key={report.id}
+              onClick={() => navigate(`/report/${report.id}`)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 py-2.5 text-left transition hover:bg-surface-2/50"
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={15} className={report.unlocked ? "text-accent" : "text-line"} />
+                <span className="text-[13px] font-semibold text-ink">
+                  {new Date(report.createdAt).toLocaleDateString()}
+                </span>
+                <Chip>{report.mode}</Chip>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="metric text-[11px] text-muted">{report.metrics.wpm} WPM</span>
+                <span className="metric text-[11px] text-muted">{fmtClock(report.metrics.durationSec)}</span>
+                <span className="metric text-sm font-semibold text-primary">
+                  {report.analysis.readinessScore}/100
+                </span>
+                <ChevronRight size={14} className="text-soft" />
+              </div>
+            </button>
+          ))}
+        </div>
+        <div className="mt-3">
+          <Progress value={clamp(last?.analysis.readinessScore ?? 0, 0, 100)} />
+        </div>
+      </Card>
+
+      <Toast message={toast} />
+    </div>
+  );
+}
