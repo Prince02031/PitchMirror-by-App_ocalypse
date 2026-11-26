@@ -1,50 +1,74 @@
-# PitchMirror Pro — Team App_ocalypse (AppQuest 2.0)
+<div align="center">
 
-Carrier-billed AI Interview, Viva & IELTS Speaking Coach for Bangladesh, built on Banglalink **Applink** APIs (CaaS, Subscription, SMS, OTP, and USSD).
+# PitchMirror Pro
 
-- Concept brief: [`docs/PitchMirror-Pro-Concept-Brief.md`](docs/PitchMirror-Pro-Concept-Brief.md) ([PDF](docs/PitchMirror-Pro-Concept-Brief.pdf))
+**Bangladesh's privacy-first AI interview, viva and IELTS speaking coach.**
+On-device vision · carrier-billed on Banglalink · video never leaves the browser.
 
----
+[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white&style=flat-square)](https://www.typescriptlang.org)
+[![Node](https://img.shields.io/badge/Node-20%2B-339933?logo=node.js&logoColor=white&style=flat-square)](https://nodejs.org)
+[![Banglalink AppLink](https://img.shields.io/badge/Banglalink-AppLink-F16724?style=flat-square)](https://dev.applink.com.bd)
 
-## Local Setup: Install `Applink-as-a-Skill`
+Built for **AppQuest 2.0** · Theme 2: Human Potential, Health & Society · UN SDG 4 & 8
 
-`Applink-as-a-Skill` is proprietary to hSenid Mobile Solutions and is intentionally **excluded from this repository** (`.agents/` and `AGENTS.md` are git-ignored). Each teammate should install it locally before coding or running the local Applink mock server:
+<img src="pitchmirror-pro/docs/screens/01-landing.jpg" alt="PitchMirror Pro landing screen" width="720" />
 
-### Antigravity / Workspace Skill (recommended for this repo)
-```bash
-git clone https://github.com/hSenidMobileCPaaS/Applink-as-a-Skill .agents/skills/applink
-```
-
-### Claude Code
-```text
-/plugin marketplace add hSenidMobileCPaaS/Applink-as-a-Skill
-/plugin install applink@applink
-```
-
-### Gemini CLI
-```bash
-gemini extensions install https://github.com/hSenidMobileCPaaS/Applink-as-a-Skill
-```
-
-### Cursor / Codex / Copilot / Other Agents
-Follow the setup instructions for your editor at [hSenidMobileCPaaS/Applink-as-a-Skill](https://github.com/hSenidMobileCPaaS/Applink-as-a-Skill).
-
-### Verify Local Mock Server (optional)
-Once cloned into `.agents/skills/applink`, you can run hSenid's validating mock server locally:
-```bash
-node .agents/skills/applink/scripts/mock-applink.mjs
-```
+</div>
 
 ---
 
-## Environment Variables
-- Never commit `.env` or real Applink credentials (`APPLINK_APP_ID`, `APPLINK_PASSWORD`).
-- Copy `.env.example` to `.env` once backend scaffolding is added and fill in your local values.
+## Repository layout
 
----
+| Path | What it is |
+|---|---|
+| [`pitchmirror-pro/`](pitchmirror-pro/) | The application — React client + Express/SQLite server |
+| [`pitchmirror-pro/README.md`](pitchmirror-pro/README.md) | **Full setup, architecture, API and deployment guide** |
+| [`pitchmirror-pro/BUILD_LOG.md`](pitchmirror-pro/BUILD_LOG.md) | Build history, fixes and verification evidence |
+| [`docs/`](docs/) | Corrected architecture document (Markdown + Word, generated from the original PDF) |
+| [`.agents/skills/applink/`](.agents/skills/applink/) | Third-party Applink skill package (proprietary; not part of the app) |
 
-## Disclosure (AppQuest 2.0)
-- **Built during AppQuest 2.0** by Team App_ocalypse.
-- **Reference tooling:** [Applink-as-a-Skill](https://github.com/hSenidMobileCPaaS/Applink-as-a-Skill) by hSenid Mobile Solutions is used locally as API reference and mock-testing tooling; none of its files are committed to this repository.
-- **AI tools:** AI coding assistants are used during development and all generated code is reviewed and tested by the team.
+## Run it in 4 steps
 
+```bash
+cd pitchmirror-pro/server
+npm install
+cp .env.example .env          # Windows: Copy-Item .env.example .env
+# set APPLINK_APP_ID, APPLINK_PASSWORD, JWT_SECRET, APPLINK_MODE=mock
+npm run dev                   # API on http://localhost:4000
+```
+
+```bash
+cd pitchmirror-pro/client
+npm install
+npm run dev                   # UI on http://localhost:5173
+```
+
+Open <http://localhost:5173>, enter a Banglalink-format number (`01988123456`), and use the
+OTP shown in the modal. Everything works in mock mode with no carrier account.
+
+Full documentation — features, screenshots, architecture diagram, environment table,
+AppLink contract, webhooks, testing and deployment — is in
+**[pitchmirror-pro/README.md](pitchmirror-pro/README.md)**.
+
+## Screens
+
+<table>
+  <tr>
+    <td width="50%"><img src="pitchmirror-pro/docs/screens/02-practice.jpg" alt="Practice arena" /><br /><sub>Practice — on-device vision + recording</sub></td>
+    <td width="50%"><img src="pitchmirror-pro/docs/screens/03-report.jpg" alt="Report screen" /><br /><sub>Report — score, replay, unlock</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="pitchmirror-pro/docs/screens/04-progress.jpg" alt="Progress dashboard" /><br /><sub>Progress — trendline, reminders, pass</sub></td>
+    <td width="50%"><img src="pitchmirror-pro/docs/screens/05-cohorts.jpg" alt="Cohorts screen" /><br /><sub>Cohorts — consented invites, leaderboard</sub></td>
+  </tr>
+</table>
+
+## Notes
+
+- Mock mode is the default; live Applink traffic needs real provisioning and a static
+  egress IP. See the [configuration table](pitchmirror-pro/README.md#configuration).
+- The Applink skill in `.agents/` is a proprietary third-party package with its own licence;
+  it is used for its contract tooling and is not part of the application code.
+- App analysis currently runs locally. Gemini wiring is on the
+  [roadmap](pitchmirror-pro/README.md#limitations--roadmap).
