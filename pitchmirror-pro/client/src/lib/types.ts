@@ -1,0 +1,131 @@
+export type Mode = "thesis" | "job" | "ielts" | "pitch" | "custom";
+
+export type PinType = "gaze" | "pause" | "gesture" | "filler";
+
+export interface TimelinePin {
+  sec: number;
+  type: PinType;
+  label: string;
+  good?: boolean;
+}
+
+export interface VisionMetrics {
+  eyeContact: number;
+  posture: number;
+  gestures: number;
+  fidget: number;
+  wpm: number;
+  fillers: number;
+  durationSec: number;
+  speechRatio: number;
+  pauses: { sec: number; len: number }[];
+}
+
+export interface IeltsBand {
+  overall: number;
+  fluencyCoherence: number;
+  lexicalResource: number;
+  grammarAccuracy: number;
+  deliveryPronunciation: number;
+}
+
+export interface StarScore {
+  situation: number;
+  task: number;
+  action: number;
+  result: number;
+}
+
+export interface ReportAnalysis {
+  readinessScore: number;
+  headlineStat: string;
+  transcript: string;
+  wpm: number;
+  starScore: StarScore;
+  ieltsBand?: IeltsBand;
+  timelinePins: TimelinePin[];
+  sayThisInstead: string;
+  topFixes: string[];
+  followUpQuestions: string[];
+  engine: "on-device" | "gemini";
+}
+
+export interface SessionReport {
+  id: string;
+  shareCode?: string;
+  mode: Mode;
+  prompt: string;
+  createdAt: number;
+  unlocked: boolean;
+  videoKey?: string;
+  metrics: VisionMetrics;
+  analysis: ReportAnalysis;
+}
+
+export interface Account {
+  msisdn: string | null;
+  verified: boolean;
+  otpSentAt: number | null;
+  otpCode: string | null;
+  attempts: number;
+}
+
+export interface Subscription {
+  active: boolean;
+  since: number | null;
+  renewsAt: number | null;
+}
+
+export interface SmsEvent {
+  id: string;
+  direction: "in" | "out";
+  peer: string;
+  text: string;
+  at: number;
+  status: "delivered" | "sent" | "failed";
+}
+
+export type WebhookChannel = "caas" | "sms" | "mo" | "subscription" | "ussd";
+
+export interface WebhookEvent {
+  id: string;
+  path: string;
+  channel: WebhookChannel;
+  at: number;
+  status: string;
+  payload: Record<string, unknown>;
+  simulated: boolean;
+}
+
+export interface Cohort {
+  id: string;
+  org: string;
+  track: Mode;
+  prompt: string;
+  inviteCode: string;
+  invited: number;
+  completed: number;
+  createdAt: number;
+}
+
+export interface Candidate {
+  id: string;
+  msisdn: string;
+  track: Mode;
+  readiness: number;
+  wpm: number;
+  fillers: number;
+  ielts: number;
+  gaze: number;
+  carrierVerified: boolean;
+  cohortId?: string;
+}
+
+export interface ChargeTx {
+  id: string;
+  reportId: string;
+  amountPoisha: number;
+  status: "PENDING" | "OTP_SENT" | "VERIFIED" | "SETTLED" | "FAILED";
+  correlator: string | null;
+  createdAt: number;
+}

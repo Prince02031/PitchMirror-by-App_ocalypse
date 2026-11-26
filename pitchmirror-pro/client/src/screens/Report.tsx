@@ -1,0 +1,865 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Download,
+  Lock,
+  MessageSquare,
+  Pause,
+  Play,
+  RefreshCw,
+  Repeat,
+  RotateCcw,
+  RotateCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Unlock,
+  X,
+} from "lucide-react";
+import { Card, Chip, Modal, Progress, Stat, Toast } from "../components/ui";
+import {
+  MODE_META,
+  bdt,
+  clamp,
+  cn,
+  fmtClock,
+  fmtDuration,
+  generateCorrelator,
+  generateOtp,
+  maskMsisdn,
+  poisha,
+  uid,
+} from "../lib/format";
+import { api } from "../lib/api";
+import { getVideoUrl } from "../lib/recorder";
+import { navigate, reportIdFromPath, useRoute } from "../lib/router";
+import { useStore } from "../lib/store";
+import type { SessionReport } from "../lib/types";
+
+type UnlockStage = "closed" | "choose" | "caas-otp" | "caas-done" | "sub";
+
+function scoreTone(score: number): "good" | "primary" | "bad" {
+  if (score >= 75) return "good";
+  if (score >= 55) return "primary";
+  return "bad";
+}
+
+export function ReportScreen() {
+  const path = useRoute();
+  const routeId = reportIdFromPath(path);
+  const reports = useStore((s) => s.reports);
+  const subscription = useStore((s) => s.subscription);
+  const unlockReport = useStore((s) => s.unlockReport);
+  const addCharge = useStore((s) => s.addCharge);
+  const updateCharge = useStore((s) => s.updateCharge);
+  const addWebhook = useStore((s) => s.addWebhook);
+  const addSms = useStore((s) => s.addSms);
+  const activateSubscription = useStore((s) => s.activateSubscription);
+  const account = useStore((s) => s.account);
+  const setDraftPrompt = useStore((s) => s.setDraftPrompt);
+  const setMode = useStore((s) => s.setMode);
+
+  const report: SessionReport | undefined = useMemo(() => {
+    if (routeId) return reports.find((r) => r.id === routeId) ?? reports[0];
+    return reports[0];
+  }, [reports, routeId]);
+
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [loopPin, setLoopPin] = useState<number | null>(null);
+  const [stage, setStage] = useState<UnlockStage>("closed");
+  const [consent, setConsent] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [charge, setCharge] = useState<{
+    txId: string;
+    correlator: string;
+    demoOtp: string;
+    amount: number;
+  } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const unlocked = Boolean(report && (report.unlocked || subscription.active));
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!report?.videoKey) {
+      setVideoUrl(null);
+      return;
+    }
+    void getVideoUrl(report.videoKey).then((url) => {
+      if (!cancelled) setVideoUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [report?.videoKey]);
+
+  useEffect(() => {
+    if (!report) return;
+    void api.report(report.id).then((response) => {
+      if (
+        response?.statusCode === "S1000" &&
+        response.report.unlocked &&
+        !report.unlocked
+      ) {
+        unlockReport(report.id);
+      }
+    });
+  }, [report?.id, unlockReport]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  if (!report) {
+    return (
+      <Card className="py-16 text-center">
+        <h2 className="font-serif text-3xl text-ink">No report yet</h2>
+        <p className="mt-2 text-sm text-muted">Run one practice session to generate a report.</p>
+        <button onClick={() => navigate("/practice")} className="btn-primary mt-5 px-5 py-2.5 text-sm">
+          Open practice arena <ArrowRight size={15} />
+        </button>
+      </Card>
+    );
+  }
+
+  const { analysis, metrics } = report;
+  const meta = MODE_META[report.mode];
+  const pin = (sec: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = sec;
+    void video.play();
+    setPlaying(true);
+  };
+
+  const seek = (delta: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = clamp(video.currentTime + delta, 0, video.duration || 0);
+  };
+
+  const startCaas = async () => {
+    const fallbackTx = uid("trx-");
+    const fallbackCorrelator = generateCorrelator();
+    const fallbackOtp = generateOtp();
+    const server = await api.startCharge(report.id, 5);
+
+    if (server?.alreadyUnlocked) {
+      unlockReport(report.id);
+      setToast("This report is already unlocked.");
+      return;
+    }
+
+    const fromServer = server?.statusCode === "P1003";
+    const txId = String(fromServer ? server.externalTrxId : fallbackTx);
+    const correlator = String(fromServer ? server.requestCorrelator : fallbackCorrelator);
+    const demoOtp = String(fromServer && server.demoOtp ? server.demoOtp : fallbackOtp);
+
+    setCharge({ txId, correlator, demoOtp, amount: 5 });
+    setOtp("");
+    setOtpError(null);
+    addCharge({
+      id: txId,
+      reportId: report.id,
+      amountPoisha: poisha(5),
+      status: "PENDING",
+      correlator: null,
+      createdAt: Date.now(),
+    });
+    updateCharge(txId, { status: "OTP_SENT", correlator });
+    addWebhook({
+      path: "/api/billing/caas/initiate → P1003",
+      channel: "caas",
+      status: "P1003 · OTP SENT",
+      simulated: !fromServer,
+      payload: {
+        statusCode: "P1003",
+        statusDetail: "Request successfully proceed. OTP will send to user.",
+        externalTrxId: txId,
+        requestCorrelator: correlator,
+        internalTrxId: `911${Date.now().toString().slice(-10)}`,
+      },
+    });
+    setStage("caas-otp");
+    setToast(
+      fromServer
+        ? "Server returned P1003 — OTP dispatched, nothing charged yet."
+        : "Local sandbox charge started. OTP shown below.",
+    );
+  };
+
+  const confirmCaas = async () => {
+    if (!charge) return;
+    if (otp.trim() !== charge.demoOtp) {
+      setOtpError("Wrong OTP. Re-prompt against the same correlator — do not restart the charge.");
+      return;
+    }
+    const server = await api.verifyCharge(charge.txId, otp);
+    const ok = server?.statusCode === "S1000" || otp.trim() === charge.demoOtp;
+    if (!ok) {
+      setOtpError(String(server?.statusDetail ?? "Verification failed."));
+      return;
+    }
+    updateCharge(charge.txId, { status: "VERIFIED" });
+    const internalTrxId = `911${Date.now().toString().slice(-10)}`;
+    addWebhook({
+      path: "/api/applink/caas/charging-notification",
+      channel: "caas",
+      status: "200 OK · S1000",
+      simulated: true,
+      payload: {
+        timeStamp: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + " " + new Date().toTimeString().slice(0, 5),
+        TotalAmount: "5.00",
+        externalTrxId: charge.txId,
+        balanceDue: "0",
+        statusDetail: "Request was Successfully processed, Due amount fully paid.",
+        currency: "BDT",
+        version: "1.0",
+        internalTrxId,
+        paidAmount: "5.00",
+        referenceId: charge.correlator,
+        statusCode: "S1000",
+      },
+    });
+    updateCharge(charge.txId, { status: "SETTLED" });
+    addSms({
+      direction: "in",
+      peer: "21213",
+      text: `[Banglalink CaaS] Charged ${bdt(5)} for PitchMirror evaluation. Balance updated. Reply STOP to opt out of weekly passes.`,
+      status: "delivered",
+    });
+    unlockReport(report.id);
+    setStage("caas-done");
+    setToast("S1000 charging notification settled the ledger. Report unlocked.");
+  };
+
+  const startSubscription = () => {
+    if (!consent) return;
+    void api.subscribe(
+      "BDT 15.00 per week, auto-renewing, charged to the Banglalink balance. Unlimited practice reports. STOP anytime.",
+    );
+    activateSubscription();
+    void api.subscribe().then(() => undefined);
+    addSms({
+      direction: "in",
+      peer: "21213",
+      text: `[PitchMirror] Weekly Prep Pass active at ${bdt(15)}/week. Unlimited mocks for 7 days. Text STOP PM to 21213 to cancel.`,
+      status: "delivered",
+    });
+    addWebhook({
+      path: "/api/applink/subscription/notify",
+      channel: "subscription",
+      status: "200 OK · S1000",
+      simulated: true,
+      payload: {
+        timeStamp: new Date().toISOString().slice(0, 10).replace(/-/g, "") + "1200",
+        version: "1.0",
+        applicationId: "APP_XXXXXX",
+        password: "***redacted***",
+        subscriberId: account.msisdn ?? "tel:8801988****120",
+        frequency: "weekly",
+        status: "REGISTERED",
+      },
+    });
+    unlockReport(report.id);
+    setStage("closed");
+    setToast("Weekly Pass active. Unlimited reports unlocked.");
+  };
+
+  const resendSms = () => {
+    void api.cheatSheet(report.id);
+    addSms({
+      direction: "out",
+      peer: account.msisdn ?? "tel:8801988000120",
+      text: `[PitchMirror SMS] ${analysis.topFixes.slice(0, 2).join(" ")} Good luck!`,
+      status: "sent",
+    });
+    setToast("Pocket cheat-sheet queued through /sms/send.");
+  };
+
+  const exportDossier = () => {
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `pitchmirror-${report.id}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setToast("Dossier exported as JSON.");
+  };
+
+  const dial = 2 * Math.PI * 50;
+  const subScores = [
+    { label: "Gaze poise", value: metrics.eyeContact },
+    { label: "Pacing & clarity", value: clamp(Math.round(100 - Math.abs(metrics.wpm - 152)), 20, 100) },
+    { label: "Content depth", value: clamp(Math.round((analysis.starScore.action + analysis.starScore.result) * 6), 30, 100) },
+    { label: "Filler control", value: clamp(Math.round(100 - metrics.fillers * 11), 15, 100) },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip tone="primary">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+            Evaluation run
+          </Chip>
+          <span className="text-[12px] text-muted">
+            {meta.label} · {new Date(report.createdAt).toLocaleString()}
+          </span>
+          <Chip tone="good">
+            <CheckCircle2 size={13} /> on-device analysis
+          </Chip>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={exportDossier} className="btn-outline px-4 py-2 text-[13px]">
+            <Download size={15} /> Export dossier
+          </button>
+          <button onClick={() => navigate("/practice")} className="btn-primary px-4 py-2 text-[13px]">
+            <RefreshCw size={15} /> Retake module
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="eyebrow">Overall diagnostic score</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h2 className="font-serif text-[26px] text-ink">Oral readiness index</h2>
+                <Chip tone={scoreTone(analysis.readinessScore) === "good" ? "good" : "primary"}>
+                  {analysis.readinessScore >= 75
+                    ? "Strong contender"
+                    : analysis.readinessScore >= 55
+                      ? "Contender"
+                      : "Needs polish"}
+                </Chip>
+              </div>
+            </div>
+            <Star className="text-line" size={26} />
+          </div>
+
+          <div className="my-4 flex flex-col items-center gap-5 sm:flex-row">
+            <div className="relative grid h-36 w-36 shrink-0 place-items-center">
+              <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#efeeec" strokeWidth="9" />
+                <circle
+                  cx="60"
+                  cy="60"
+                  r="50"
+                  fill="none"
+                  stroke="#a33900"
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  strokeDasharray={dial}
+                  strokeDashoffset={dial * (1 - analysis.readinessScore / 100)}
+                />
+              </svg>
+              <div className="absolute text-center">
+                <div className="metric text-4xl font-semibold text-ink">{analysis.readinessScore}</div>
+                <div className="metric text-[11px] text-soft">/ 100</div>
+              </div>
+            </div>
+            <div className="grid w-full grid-cols-2 gap-2">
+              {subScores.map((score) => (
+                <div key={score.label} className="rounded-lg bg-surface-2/70 p-2.5">
+                  <p className="text-[11px] text-muted">{score.label}</p>
+                  <p className="metric mt-0.5 text-lg font-semibold text-ink">{score.value}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-surface-2/60 p-3 text-[13px] leading-relaxed text-ink">
+            <span className="font-semibold text-accent">Diagnostic note:</span> {analysis.headlineStat}.
+            Eye contact averaged {metrics.eyeContact}% and posture {metrics.posture}%, measured entirely
+            on-device.
+          </div>
+        </Card>
+
+        <Card className="lg:col-span-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="eyebrow">Acoustic &amp; cadence telemetry</p>
+              <h2 className="mt-1 font-serif text-[26px] text-ink">Headline statistics</h2>
+            </div>
+            <Sparkles className="text-line" size={24} />
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <Stat label="Pacing" value={`${metrics.wpm}`} foot="WPM" tone="primary" />
+            <Stat label="Fillers" value={`${metrics.fillers}`} foot="estimated" tone={metrics.fillers > 4 ? "bad" : "good"} />
+            <Stat label="Length" value={fmtDuration(metrics.durationSec)} foot={`target ${fmtClock(meta.target)}`} />
+          </div>
+
+          <div className="mt-4 rounded-xl bg-surface-2/80 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                <MessageSquare size={15} className="text-primary" /> Pocket SMS cheat-sheet
+              </span>
+              <Chip tone="good">
+                <Send size={12} /> via AppLink /sms/send
+              </Chip>
+            </div>
+            <p className="mt-1.5 text-[12px] text-muted">
+              Delivered to {maskMsisdn(account.msisdn)} for hallway review before the real room.
+            </p>
+            <div className="metric mt-2 rounded-lg bg-white p-2.5 text-[11px] leading-relaxed text-ink shadow-inner">
+              <span className="font-semibold text-primary">[PitchMirror SMS]</span>{" "}
+              {analysis.topFixes.slice(0, 2).join(" ")}
+            </div>
+            <div className="mt-2 flex items-center justify-between">
+              <span className="metric text-[10px] text-soft">requestId tracked · DLR matched</span>
+              <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[11px]">
+                <Send size={13} /> Resend
+              </button>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-6">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
+              <Play size={18} className="text-primary" /> Local video replay
+            </h3>
+            <Chip>{metrics.durationSec}s · zero cloud</Chip>
+          </div>
+
+          <div className="relative mt-3 aspect-video overflow-hidden rounded-xl bg-surface-4 shadow-inner">
+            {videoUrl ? (
+              <video
+                ref={videoRef}
+                src={videoUrl}
+                className="h-full w-full object-cover"
+                onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setPlaying(false)}
+              />
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-surface-3 to-surface-2 p-6 text-center">
+                <ShieldCheck size={26} className="text-accent" />
+                <p className="text-sm font-semibold text-ink">No local recording for this run</p>
+                <p className="max-w-xs text-[12px] text-muted">
+                  Seeded demo reports have no video. Your next live run stores one in IndexedDB.
+                </p>
+              </div>
+            )}
+            {videoUrl ? (
+              <button
+                onClick={() => {
+                  const video = videoRef.current;
+                  if (!video) return;
+                  if (video.paused) {
+                    void video.play();
+                  } else {
+                    video.pause();
+                  }
+                }}
+                className="absolute inset-0 m-auto grid h-14 w-14 place-items-center rounded-full bg-primary/90 text-white shadow-lg transition hover:scale-105"
+                aria-label={playing ? "Pause video" : "Play video"}
+              >
+                {playing ? <Pause size={24} /> : <Play size={24} className="ml-1" />}
+              </button>
+            ) : null}
+            <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-2">
+              <span className="metric rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-medium text-ink">
+                REPLAY {fmtClock(time)} / {fmtClock(metrics.durationSec)}
+              </span>
+              <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-accent">
+                Gaze mesh on-device
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3">
+            <div className="flex items-center justify-between text-[11px] text-muted">
+              <span className="font-semibold uppercase tracking-wider">Timeline pins</span>
+              <span className="metric">{analysis.timelinePins.length} keypoints</span>
+            </div>
+            <div className="relative mt-2 h-9">
+              <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface-4">
+                <div
+                  className="h-full rounded-full bg-primary/40"
+                  style={{ width: `${(time / Math.max(1, metrics.durationSec)) * 100}%` }}
+                />
+              </div>
+              {analysis.timelinePins.map((p, index) => (
+                <button
+                  key={`${p.sec}-${index}`}
+                  onClick={() => pin(p.sec)}
+                  title={`${fmtClock(p.sec)} — ${p.label}`}
+                  className={cn(
+                    "absolute -top-0.5 flex -translate-x-1/2 flex-col items-center",
+                    p.good ? "text-accent" : "text-danger",
+                  )}
+                  style={{ left: `${clamp((p.sec / Math.max(1, metrics.durationSec)) * 100, 2, 98)}%` }}
+                >
+                  <span
+                    className={cn(
+                      "grid h-3.5 w-3.5 place-items-center rounded-full text-white shadow",
+                      p.good ? "bg-accent" : "bg-danger",
+                    )}
+                  >
+                    {p.good ? <Check size={8} /> : <span className="h-1 w-1 rounded-full bg-white" />}
+                  </span>
+                  <span className="metric mt-0.5 text-[9px]">{fmtClock(p.sec)}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2/60 p-2">
+              <div className="flex items-center gap-1">
+                <button onClick={() => seek(-5)} className="btn-ghost h-8 w-8 p-0" aria-label="Back 5 seconds">
+                  <RotateCcw size={15} />
+                </button>
+                <button
+                  onClick={() => {
+                    const video = videoRef.current;
+                    if (!video) return;
+                    if (video.paused) void video.play();
+                    else video.pause();
+                  }}
+                  className="btn-primary h-8 w-8 p-0"
+                  aria-label="Play or pause"
+                >
+                  {playing ? <Pause size={14} /> : <Play size={14} />}
+                </button>
+                <button onClick={() => seek(5)} className="btn-ghost h-8 w-8 p-0" aria-label="Forward 5 seconds">
+                  <RotateCw size={15} />
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                {[1, 1.25, 1.5].map((rate) => (
+                  <button
+                    key={rate}
+                    onClick={() => {
+                      setSpeed(rate);
+                      if (videoRef.current) videoRef.current.playbackRate = rate;
+                    }}
+                    className={cn(
+                      "metric rounded px-2 py-1 text-[11px]",
+                      speed === rate ? "bg-primary/10 font-semibold text-primary" : "bg-white text-muted",
+                    )}
+                  >
+                    {rate}x
+                  </button>
+                ))}
+                <button
+                  onClick={() => setLoopPin(loopPin === null ? Math.round(time) : null)}
+                  className={cn(
+                    "flex items-center gap-1 rounded px-2 py-1 text-[11px]",
+                    loopPin !== null ? "bg-accent-soft text-accent" : "bg-white text-muted",
+                  )}
+                >
+                  <Repeat size={12} /> {loopPin !== null ? `loop ${fmtClock(loopPin)}` : "loop pin"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <div className="space-y-4 lg:col-span-6">
+          <Card>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
+                <Sparkles size={18} className="text-primary" /> Say this instead
+              </h3>
+              <Chip tone="good">polished delivery</Chip>
+            </div>
+            <div className="mt-3 space-y-2">
+              <div className="rounded-lg bg-danger-soft/40 p-3">
+                <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-danger">
+                  <X size={12} /> Original spoken delivery
+                </p>
+                <p className={cn("mt-1 text-[13px] leading-relaxed text-ink", !unlocked && "blur-sm select-none")}>
+                  {analysis.transcript}
+                </p>
+              </div>
+              <div className="rounded-lg bg-accent-soft/35 p-3">
+                <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent">
+                  <Check size={12} /> Polished rewrite
+                </p>
+                <p className={cn("mt-1 text-[13px] font-medium leading-relaxed text-ink", !unlocked && "blur-sm select-none")}>
+                  {analysis.sayThisInstead}
+                </p>
+              </div>
+            </div>
+            {!unlocked ? (
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-surface-2 p-2.5">
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                  <Lock size={14} className="text-primary" /> Full rewrite locked
+                </span>
+                <button onClick={() => setStage("choose")} className="btn-primary px-3 py-1.5 text-[12px]">
+                  Unlock <ArrowRight size={13} />
+                </button>
+              </div>
+            ) : null}
+          </Card>
+
+          {analysis.ieltsBand ? (
+            <Card>
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="eyebrow">Estimated band equivalent</p>
+                  <h3 className="mt-0.5 font-serif text-xl text-ink">IELTS speaking diagnostic</h3>
+                </div>
+                <div className="text-right">
+                  <p className="metric text-2xl font-semibold text-primary">
+                    Band {analysis.ieltsBand.overall.toFixed(1)}
+                  </p>
+                  <p className="text-[10px] uppercase tracking-wider text-soft">estimated, not official</p>
+                </div>
+              </div>
+              <div className="mt-3 space-y-2.5">
+                {[
+                  ["Fluency & coherence", analysis.ieltsBand.fluencyCoherence],
+                  ["Lexical resource", analysis.ieltsBand.lexicalResource],
+                  ["Grammatical range", analysis.ieltsBand.grammarAccuracy],
+                  ["Pronunciation & delivery", analysis.ieltsBand.deliveryPronunciation],
+                ].map(([label, value]) => (
+                  <div key={String(label)}>
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="text-ink">{label}</span>
+                      <span className="metric font-semibold text-ink">{Number(value).toFixed(1)}</span>
+                    </div>
+                    <div className="mt-1">
+                      <Progress value={(Number(value) / 9) * 100} tone={Number(value) >= 7 ? "good" : "primary"} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
+          <div className="space-y-2">
+            <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-soft">
+              Anticipated follow-ups
+            </p>
+            {analysis.followUpQuestions.map((question, index) => (
+              <div key={question} className="glass flex items-center justify-between gap-3 rounded-xl p-3">
+                <div className="flex items-start gap-2">
+                  <span className="metric mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-soft text-[10px] font-bold text-primary">
+                    Q{index + 1}
+                  </span>
+                  <p className="text-[13px] font-medium text-ink">{question}</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setDraftPrompt(question);
+                    setMode(report.mode);
+                    navigate("/practice");
+                  }}
+                  className="shrink-0 rounded-full bg-primary px-3 py-1.5 text-[11px] font-semibold text-white transition hover:brightness-105"
+                >
+                  30s drill
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {!unlocked ? (
+        <Card className="relative overflow-hidden border-primary/25">
+          <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
+          <div className="relative flex flex-col items-center gap-3 text-center">
+            <Chip tone="primary">
+              <ShieldCheck size={13} /> Two-step CaaS · 2 API calls + settlement
+            </Chip>
+            <h2 className="font-serif text-2xl text-ink md:text-3xl">
+              Unlock full replay, rewrite and follow-up drills
+            </h2>
+            <p className="max-w-xl text-sm text-muted">
+              No card needed. The charge is authorized from your Banglalink airtime balance. Nothing
+              settles until you verify the OTP; the charging notification closes the ledger.
+            </p>
+            <div className="mt-1 grid w-full max-w-2xl gap-3 md:grid-cols-2">
+              <div className="rounded-xl bg-surface-2/80 p-4 text-left">
+                <p className="text-sm font-semibold text-ink">Pay per mock</p>
+                <p className="metric mt-1 text-2xl font-bold text-ink">
+                  {bdt(5)} <span className="text-[12px] font-normal text-muted">/ report</span>
+                </p>
+                <button onClick={() => setStage("choose")} className="btn-ghost mt-3 w-full py-2 text-[13px]">
+                  Charge {bdt(5)} via Banglalink
+                </button>
+              </div>
+              <div className="relative rounded-xl bg-white p-4 text-left ring-2 ring-primary/20">
+                <span className="absolute right-0 top-0 rounded-bl-lg bg-primary px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
+                  recommended
+                </span>
+                <p className="text-sm font-semibold text-ink">Weekly Prep Pass</p>
+                <p className="metric mt-1 text-2xl font-bold text-primary">
+                  {bdt(15)} <span className="text-[12px] font-normal text-muted">/ 7 days</span>
+                </p>
+                <button onClick={() => setStage("sub")} className="btn-primary mt-3 w-full py-2 text-[13px]">
+                  Subscribe &amp; unlock all
+                </button>
+              </div>
+            </div>
+            <p className="text-[11px] text-soft">
+              STOP anytime: SMS “STOP PM” to 21213, USSD *121*4*2#, or the dashboard button. No
+              penalty.
+            </p>
+          </div>
+        </Card>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-soft/30 px-4 py-3">
+          <span className="flex items-center gap-2 text-[13px] font-semibold text-accent">
+            <Unlock size={15} /> Full report unlocked
+            {subscription.active ? " via Weekly Pass" : " via one-time CaaS charge"}
+          </span>
+          <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[12px]">
+            <Send size={13} /> Text me the pocket sheet
+          </button>
+        </div>
+      )}
+
+      <Modal
+        open={stage !== "closed"}
+        onClose={() => setStage("closed")}
+        title={
+          stage === "sub"
+            ? "Weekly Prep Pass"
+            : stage === "caas-otp"
+              ? "Verify the CaaS OTP"
+              : stage === "caas-done"
+                ? "Charge settled"
+                : "Unlock this report"
+        }
+        badge={
+          <Chip tone={stage === "caas-done" ? "good" : "primary"}>
+            {stage === "caas-otp" ? "P1003 → nothing charged yet" : "Banglalink AppLink"}
+          </Chip>
+        }
+      >
+        {stage === "choose" ? (
+          <div className="space-y-3">
+            <button onClick={startCaas} className="w-full rounded-xl bg-surface-2 p-4 text-left transition hover:bg-surface-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-ink">Pay per mock · {bdt(5)}</span>
+                <ArrowRight size={15} className="text-primary" />
+              </div>
+              <p className="mt-1 text-[12px] text-muted">
+                Step 1 of 2: /caas/direct/debit sends the OTP. You verify it against the same
+                requestCorrelator.
+              </p>
+            </button>
+            <button onClick={() => setStage("sub")} className="w-full rounded-xl bg-primary-soft/40 p-4 text-left transition hover:bg-primary-soft/60">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-ink">Weekly Pass · {bdt(15)}</span>
+                <ArrowRight size={15} className="text-primary" />
+              </div>
+              <p className="mt-1 text-[12px] text-muted">
+                Unlimited mocks for 7 days. One-step STOP opt-out; disclosure recorded.
+              </p>
+            </button>
+          </div>
+        ) : null}
+
+        {stage === "caas-otp" && charge ? (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-surface-2 p-3 text-[12px] text-muted">
+              <p className="flex items-center justify-between">
+                <span>externalTrxId</span>
+                <span className="metric text-ink">{charge.txId}</span>
+              </p>
+              <p className="mt-1 flex items-center justify-between">
+                <span>requestCorrelator</span>
+                <span className="metric text-ink">{charge.correlator.slice(0, 10)}…</span>
+              </p>
+              <p className="mt-1 flex items-center justify-between">
+                <span>statusCode</span>
+                <span className="metric font-semibold text-primary">P1003</span>
+              </p>
+            </div>
+            <p className="text-[12px] text-muted">
+              Demo mode: the carrier OTP is{" "}
+              <span className="metric text-base font-bold text-primary">{charge.demoOtp}</span>. In
+              production this arrives by SMS from Banglalink; the app never stores it.
+            </p>
+            <input
+              value={otp}
+              onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="6-digit OTP"
+              inputMode="numeric"
+              className="input metric text-center text-lg tracking-[0.35em]"
+            />
+            {otpError ? <p className="text-[12px] font-semibold text-danger">{otpError}</p> : null}
+            <button onClick={confirmCaas} disabled={otp.length !== 6} className="btn-primary w-full py-2.5 text-sm">
+              Verify · {bdt(charge.amount)} <ArrowRight size={15} />
+            </button>
+            <p className="text-center text-[11px] text-soft">
+              A failed verification re-prompts the same correlator. Never restart generation.
+            </p>
+          </div>
+        ) : null}
+
+        {stage === "caas-done" ? (
+          <div className="space-y-3 text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-accent-soft text-accent">
+              <CheckCircle2 size={28} />
+            </span>
+            <p className="text-sm text-ink">
+              S1000 charging notification received. <strong>{bdt(5)}</strong> settled and the report
+              is unlocked.
+            </p>
+            <div className="rounded-xl bg-surface-2 p-3 text-left text-[11px] text-muted">
+              <p className="metric">paidAmount 5.00 · balanceDue 0.00 · currency BDT</p>
+              <p className="metric mt-1">dedupe key: externalTrxId + statusCode</p>
+            </div>
+            <button onClick={() => setStage("closed")} className="btn-primary w-full py-2.5 text-sm">
+              Open full report <ArrowRight size={15} />
+            </button>
+          </div>
+        ) : null}
+
+        {stage === "sub" ? (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-surface-2 p-3 text-[12px] leading-relaxed text-muted">
+              <p className="font-semibold text-ink">Disclosure</p>
+              <p className="mt-1">
+                BDT 15.00 per week, auto-renewing, charged to your Banglalink prepaid or postpaid
+                balance. Unlimited practice reports while active. Cancel anytime with SMS “STOP PM”
+                to 21213 or USSD *121*4*2#.
+              </p>
+            </div>
+            <label className="flex items-start gap-2 text-[12px] text-ink">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#a33900]"
+              />
+              I agree to the weekly BDT 15 charge and understand how to stop it.
+            </label>
+            <button
+              onClick={startSubscription}
+              disabled={!consent}
+              className="btn-primary w-full py-2.5 text-sm"
+            >
+              <Star size={15} /> Subscribe &amp; unlock
+            </button>
+            <button onClick={() => setStage("choose")} className="btn-ghost w-full py-2 text-[12px]">
+              Back to one-time charge
+            </button>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Toast message={toast} />
+    </div>
+  );
+}

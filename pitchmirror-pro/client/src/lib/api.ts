@@ -1,0 +1,157 @@
+/**
+ * API client for the local Express backend (same origin through the Vite proxy).
+ * Every call returns null on transport failure so screens can fall back to the
+ * clearly-labelled local sandbox.
+ */
+
+const TIMEOUT_MS = 6000;
+
+async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
+    });
+    const text = await res.text();
+    if (!text) return null;
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface ApplinkResponse {
+  statusCode?: string;
+  statusDetail?: string;
+  [key: string]: unknown;
+}
+
+interface ServerReport {
+  id: string;
+  mode: string;
+  prompt: string;
+  createdAt: number;
+  unlocked: boolean;
+  metrics: unknown;
+  analysis: unknown;
+}
+
+export const api = {
+  async online(): Promise<boolean> {
+    const res = await call<{ ok?: boolean }>("/api/health");
+    return Boolean(res?.ok);
+  },
+
+  requestOtp(msisdn: string) {
+    return call<ApplinkResponse>("/api/auth/otp/request", {
+      method: "POST",
+      body: JSON.stringify({ msisdn }),
+    });
+  },
+
+  verifyOtp(msisdn: string, otp: string) {
+    return call<ApplinkResponse>("/api/auth/otp/verify", {
+      method: "POST",
+      body: JSON.stringify({ msisdn, otp }),
+    });
+  },
+
+  analyze(payload: {
+    mode: string;
+    prompt: string;
+    metrics: unknown;
+    pins: unknown;
+  }) {
+    return call<ApplinkResponse & { report?: ServerReport }>("/api/sessions/analyze", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  reports() {
+    return call<{ statusCode: string; reports: ServerReport[] }>("/api/reports");
+  },
+
+  report(id: string) {
+    return call<{ statusCode: string; report: ServerReport }>(`/api/reports/${id}`);
+  },
+
+  startCharge(reportId: string, amountBdt = 5) {
+    return call<ApplinkResponse>("/api/billing/caas/initiate", {
+      method: "POST",
+      body: JSON.stringify({ reportId, amountBdt }),
+    });
+  },
+
+  verifyCharge(externalTrxId: string, otp: string) {
+    return call<ApplinkResponse>("/api/billing/caas/verify", {
+      method: "POST",
+      body: JSON.stringify({ externalTrxId, otp }),
+    });
+  },
+
+  subscribe(consentWording?: string) {
+    return call<ApplinkResponse>("/api/billing/sub/start", {
+      method: "POST",
+      body: JSON.stringify({ consentWording }),
+    });
+  },
+
+  unsubscribe() {
+    return call<ApplinkResponse>("/api/billing/sub/stop", { method: "POST" });
+  },
+
+  sendSms(to: string, message: string) {
+    return call<ApplinkResponse>("/api/sms/send", {
+      method: "POST",
+      body: JSON.stringify({ to, message }),
+    });
+  },
+
+  cheatSheet(reportId: string) {
+    return call<ApplinkResponse>("/api/sms/cheat-sheet", {
+      method: "POST",
+      body: JSON.stringify({ reportId }),
+    });
+  },
+
+  createCohort(input: { org: string; track: string; prompt: string }) {
+    return call<ApplinkResponse & { cohort?: Record<string, unknown> }>("/api/cohorts", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  cohorts() {
+    return call<{ statusCode: string; cohorts: Array<Record<string, unknown>> }>("/api/cohorts");
+  },
+
+  inviteCohort(id: string, count: number, consent: boolean) {
+    return call<ApplinkResponse & { cohort?: Record<string, unknown> }>(
+      `/api/cohorts/${id}/invite`,
+      { method: "POST", body: JSON.stringify({ count, consent }) },
+    );
+  },
+
+  leaderboard(id: string) {
+    return call<{ statusCode: string; candidates: Array<Record<string, unknown>> }>(
+      `/api/cohorts/${id}/leaderboard`,
+    );
+  },
+
+  simulatorCharge(amountBdt: number) {
+    return call<ApplinkResponse>("/api/simulator/charge", {
+      method: "POST",
+      body: JSON.stringify({ amountBdt }),
+    });
+  },
+};
