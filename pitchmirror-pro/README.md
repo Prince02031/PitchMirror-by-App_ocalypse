@@ -23,7 +23,6 @@ Built for **AppQuest 2.0** · Theme 2: Human Potential, Health & Society · UN S
 ## Table of contents
 
 - [What it is](#what-it-is)
-- [Screens](#screens)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Tech stack](#tech-stack)
@@ -69,25 +68,6 @@ PitchMirror Pro fixes all three:
 |---|---|---|
 | Pay per mock | **BDT 5.00** | One full report, replay, rewrite and follow-up drills |
 | Weekly Prep Pass | **BDT 15.00 / 7 days** | Unlimited reports + trend history; STOP anytime |
-
----
-
-## Screens
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screens/01-landing.jpg" alt="Landing and mode picker" /><br /><sub><b>Landing</b> — mode picker, custom prompt, OTP binding</sub></td>
-    <td width="50%"><img src="docs/screens/02-practice.jpg" alt="Live practice arena" /><br /><sub><b>Practice</b> — calibration, on-device vision, timer, recorder</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screens/03-report.jpg" alt="Report and replay" /><br /><sub><b>Report</b> — score, replay pins, rewrite, unlock</sub></td>
-    <td width="50%"><img src="docs/screens/04-progress.jpg" alt="Progress dashboard" /><br /><sub><b>Progress</b> — trendline, countdown, mentor tips, pass</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screens/05-cohorts.jpg" alt="Cohorts and recruiter view" /><br /><sub><b>Cohorts</b> — challenge builder, consented invites, leaderboard</sub></td>
-    <td width="50%"><img src="docs/screens/06-simulator.jpg" alt="Judge simulator and webhook inspector" /><br /><sub><b>Simulator</b> — virtual handset, webhook inspector</sub></td>
-  </tr>
-</table>
 
 ---
 
@@ -365,7 +345,6 @@ pitchmirror-pro/
 │       ├── config.ts auth.ts analysis.ts charge.ts jobs.ts index.ts
 │       └── data/pitchmirror.db
 ├── docs/
-│   ├── screens/                  # screenshots used in this README
 │   ├── diagrams/                 # architecture + CaaS flow
 │   ├── pitchmirror-architecture-corrected.md
 │   └── PitchMirror_Pro_Architecture_Corrected_v2.docx
