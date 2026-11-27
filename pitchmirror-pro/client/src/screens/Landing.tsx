@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   ArrowRight,
-  Bolt,
   Briefcase,
   CheckCircle2,
   ChevronRight,
@@ -30,7 +29,7 @@ import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { Mode } from "../lib/types";
 
-const ORDER: Mode[] = ["thesis", "job", "ielts", "pitch"];
+const ORDER: Mode[] = ["thesis", "job", "ielts"];
 
 const ICONS: Record<Mode, typeof School> = {
   thesis: School,
@@ -164,18 +163,6 @@ export function LandingScreen() {
   return (
     <div className="space-y-10">
       <section className="pt-4 text-center">
-        <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-white/70 p-1.5 shadow-sm backdrop-blur-xl">
-          <Chip tone="good">
-            <ShieldCheck size={13} /> Zero cloud video
-          </Chip>
-          <Chip tone="primary">
-            <Bolt size={13} /> Banglalink CaaS · BDT 5 / run
-          </Chip>
-          <Chip>
-            <Focus size={13} className="text-accent" /> Gaze, filler &amp; cadence AI
-          </Chip>
-        </div>
-
         <h1 className="mx-auto mt-6 max-w-3xl font-serif text-[42px] leading-[1.05] tracking-tight text-ink md:text-[58px] text-balance">
           Speak with poise.
           <br />
