@@ -17,6 +17,7 @@ export interface VisionMetrics {
   durationSec: number;
   speechRatio: number;
   pauses: { sec: number; len: number }[];
+  visionAvailable?: boolean;
 }
 
 export interface ReportAnalysis {
