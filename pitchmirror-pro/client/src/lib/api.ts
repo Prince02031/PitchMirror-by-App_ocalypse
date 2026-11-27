@@ -70,6 +70,8 @@ export const api = {
     prompt: string;
     metrics: unknown;
     pins: unknown;
+    analysis?: unknown;
+    stages?: unknown;
   }) {
     return call<ApplinkResponse & { report?: ServerReport }>("/api/sessions/analyze", {
       method: "POST",

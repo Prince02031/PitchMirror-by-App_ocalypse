@@ -14,6 +14,10 @@ Built for **AppQuest 2.0** · Theme 2: Human Potential, Health & Society · UN S
 
 </div>
 
+Three distinct arenas — **Thesis Viva**, **Behavioural Interview**, **IELTS Speaking** — each with
+its own stages, timers, rubric and report. Scoring runs free in the browser: Web Speech transcript
+plus a deterministic rule engine. No paid AI API required.
+
 ---
 
 ## Repository layout

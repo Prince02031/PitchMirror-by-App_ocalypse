@@ -162,6 +162,39 @@ tsx 4.23.15, TypeScript 7.0.2.
 12. USSD sessions evict after 2 minutes; dedupe rows after 6 hours.
 13. `server/data/` gitignored; stray extracted-text file removed from the workspace root.
 
+### 2.7 Distinct arenas (free AI)
+
+The single shared Practice screen was replaced by three mode-specific arenas:
+
+| Arena | Route | Structure | Scoring |
+|---|---|---|---|
+| Thesis Viva | `/arena/thesis` | 5 committee questions: contribution, method, evidence, limitations, hostile probe | Argument 30, method 30, evidence 20, critical 20 |
+| Behavioural Interview | `/arena/interview` | 3 competencies × (15 s think + 90 s answer) | STAR 30, ownership 20, impact 25, delivery 25 |
+| IELTS Speaking | `/arena/ielts` | Part 1 (4 questions) → Part 2 (60 s prep + 120 s talk) → Part 3 (3 questions) | Official four criteria, 25 each |
+
+Free AI stack:
+
+- **Transcript** — browser Web Speech API (`lib/speech.ts`), Chrome/Edge, no key.
+- **Scoring** — deterministic rule engine (`lib/rules.ts`): filler lexicon including Banglish,
+  STAR detection, thesis claim/method/evidence markers, IELTS fluency/lexis proxies.
+- **Delivery** — MediaPipe gaze/posture plus WebAudio pauses/WPM.
+- **Reports** — rubric breakdown, per-question scores, transcript source, confidence label;
+  IELTS adds estimated bands with an explicit “not official” caveat.
+
+Content and stage definitions live in `client/src/lib/arenas.ts`.
+Reports persist `arena`, `rubricScores`, `stageResults`, `transcriptSource` and `confidence`
+inside `report_json`; `POST /api/sessions/analyze` accepts the client-side analysis.
+
+### 2.8 Verification (arenas)
+
+- Thesis: brief → 5 stages → report `r-e2c9…` with rubric + per-question scores.
+- Interview: STAR chips, 3 competencies → report with STAR breakdown.
+- IELTS: Part 1 → cue card prep with notes → 120 s talk (notes read-only) → Part 3 → report
+  with band block; auto-advance verified on the 25 s Part 1 timer.
+- Landing cards route to the correct arena; nav “Arena” opens the last used arena.
+- Custom abstract overrides the first thesis question.
+- Zero console errors; client and server typecheck/build pass.
+
 ---
 
 ## 3. Verification evidence

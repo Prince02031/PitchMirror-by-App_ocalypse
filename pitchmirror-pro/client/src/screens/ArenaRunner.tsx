@@ -1,0 +1,816 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  ArrowLeft,
+  Briefcase,
+  Camera,
+  CameraOff,
+  Check,
+  CircleStop,
+  Gauge,
+  GraduationCap,
+  Loader2,
+  Mic,
+  MicOff,
+  NotebookPen,
+  Pause,
+  Play,
+  ShieldCheck,
+  SkipForward,
+  Timer,
+  Users,
+  Waves,
+} from "lucide-react";
+import { Chip } from "../components/ui";
+import {
+  ARENAS,
+  type ArenaId,
+  type ArenaStage,
+  type RubricDimension,
+} from "../lib/arenas";
+import { clamp, cn, fmtClock, uid } from "../lib/format";
+import { analyseWithRules, starSnapshot, type StageCapture } from "../lib/rules";
+import { api } from "../lib/api";
+import { createRecorder, saveVideo, type RecorderHandle } from "../lib/recorder";
+import { startSpeech, browserSpeechSupported, type SpeechHandle } from "../lib/speech";
+import { startVision, type LiveMetrics, type VisionHandle } from "../lib/vision";
+import { navigate } from "../lib/router";
+import { useStore } from "../lib/store";
+import type { Mode, SessionReport, TimelinePin, VisionMetrics } from "../lib/types";
+
+interface Props {
+  arena: ArenaId;
+}
+
+type Phase = "brief" | "prep" | "response" | "finishing";
+
+const ARENA_ICON: Record<ArenaId, typeof GraduationCap> = {
+  thesis: GraduationCap,
+  interview: Briefcase,
+  ielts: Mic,
+};
+
+const MODE_OF: Record<ArenaId, Mode> = {
+  thesis: "thesis",
+  interview: "job",
+  ielts: "ielts",
+};
+
+export function ArenaRunner({ arena }: Props) {
+  const definition = ARENAS[arena];
+  const ArenaIcon = ARENA_ICON[arena];
+  const storeMode = MODE_OF[arena];
+  const addReport = useStore((s) => s.addReport);
+  const setMode = useStore((s) => s.setMode);
+  const draftPrompt = useStore((s) => s.draftPrompt);
+  const setDraftPrompt = useStore((s) => s.setDraftPrompt);
+
+  const [phase, setPhase] = useState<Phase>("brief");
+  const [stageIndex, setStageIndex] = useState(-1);
+  const [remaining, setRemaining] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [speechOn, setSpeechOn] = useState(false);
+  const [cameraState, setCameraState] = useState<"off" | "starting" | "on" | "denied">("off");
+  const [visionState, setVisionState] = useState<"loading" | "on" | "off">("off");
+  const [live, setLive] = useState<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
+  const [wpm, setWpm] = useState(0);
+  const [audioLevel, setAudioLevel] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<RecorderHandle | null>(null);
+  const visionRef = useRef<VisionHandle | null>(null);
+  const speechRef = useRef<SpeechHandle | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioTimerRef = useRef<number | null>(null);
+  const stageStartRef = useRef(0);
+  const pausedMsRef = useRef(0);
+  const pausedAtRef = useRef(0);
+  const overallStartRef = useRef(0);
+  const speechMsRef = useRef(0);
+  const pauseStartRef = useRef(0);
+  const pausesRef = useRef<{ sec: number; len: number }[]>([]);
+  const pinsRef = useRef<TimelinePin[]>([]);
+  const liveRef = useRef<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
+  const wpmRef = useRef(0);
+  const transcriptRef = useRef("");
+  const transcriptLenRef = useRef(0);
+  const capturesRef = useRef<StageCapture[]>([]);
+  const stageIndexRef = useRef(-1);
+  const currentStageRef = useRef<ArenaStage | null>(null);
+  const finishingRef = useRef(false);
+  const advanceRef = useRef<() => void>(() => undefined);
+
+  const stages = useMemo(() => {
+    if (!draftPrompt.trim() || arena !== "thesis") return definition.stages;
+    return definition.stages.map((item, index) =>
+      index === 0 && item.kind === "response"
+        ? { ...item, title: "Custom abstract", prompt: draftPrompt.trim() }
+        : item,
+    );
+  }, [arena, definition.stages, draftPrompt]);
+
+  const stage = stageIndex >= 0 ? stages[stageIndex] : null;
+  const stageDuration = stage?.durationSec ?? 0;
+  const running = phase === "prep" || phase === "response";
+  const ring = 2 * Math.PI * 20;
+  const timerProgress = stageDuration > 0 ? 1 - remaining / stageDuration : 0;
+  const starLive = starSnapshot(transcript);
+
+  const cleanupMedia = useCallback(() => {
+    if (audioTimerRef.current) window.clearInterval(audioTimerRef.current);
+    audioTimerRef.current = null;
+    visionRef.current?.stop();
+    visionRef.current = null;
+    speechRef.current?.stop();
+    speechRef.current = null;
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => cleanupMedia(), [cleanupMedia]);
+
+  useEffect(() => {
+    setMode(storeMode);
+  }, [setMode, storeMode]);
+
+  const enableCamera = async () => {
+    setCameraState("starting");
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+        audio: true,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => undefined);
+      }
+      setCameraState("on");
+    } catch {
+      setCameraState("denied");
+      setError("Camera or microphone unavailable. The arena still runs with speech and timers.");
+    }
+  };
+
+  const startAudioMeter = (stream: MediaStream) => {
+    try {
+      const ctx = new AudioContext();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      audioTimerRef.current = window.setInterval(() => {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const value = (data[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const speaking = rms > 0.018;
+        const now = Date.now();
+        const elapsed = (now - overallStartRef.current) / 1000;
+        if (speaking) {
+          speechMsRef.current += 120;
+          if (pauseStartRef.current > 0) {
+            const len = (now - pauseStartRef.current) / 1000;
+            if (len >= 1.2) {
+              pausesRef.current.push({
+                sec: Math.max(1, Math.round((pauseStartRef.current - overallStartRef.current) / 1000)),
+                len,
+              });
+            }
+            pauseStartRef.current = 0;
+          }
+        } else if (pauseStartRef.current === 0) {
+          pauseStartRef.current = now;
+        }
+        const speechSec = speechMsRef.current / 1000;
+        const minutes = Math.max(0.2, elapsed / 60);
+        const estimate = clamp(Math.round((speechSec * 2.5) / minutes), 0, 240);
+        if (estimate > 0) wpmRef.current = estimate;
+        setAudioLevel(clamp(Math.round(rms * 900), 4, 100));
+        setWpm(wpmRef.current);
+      }, 120);
+    } catch {
+      /* optional */
+    }
+  };
+
+  const captureStage = () => {
+    const current = currentStageRef.current;
+    if (!current) return;
+    const full = transcriptRef.current;
+    const delta = full.slice(transcriptLenRef.current);
+    transcriptLenRef.current = full.length;
+    capturesRef.current.push({
+      stageId: current.id,
+      title: current.title,
+      prompt: current.prompt,
+      transcript: delta.trim(),
+      durationSec: current.durationSec,
+      kind: current.kind,
+    });
+  };
+
+  const enterStage = (index: number) => {
+    const next = stages[index];
+    stageIndexRef.current = index;
+    currentStageRef.current = next;
+    setStageIndex(index);
+    setPhase(next.kind);
+    setRemaining(next.durationSec);
+    setPaused(false);
+    stageStartRef.current = Date.now();
+    pausedMsRef.current = 0;
+    if (next.notes) setNotes("");
+  };
+
+  const finish = useCallback(async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    setPhase("finishing");
+    captureStage();
+    const fullText = transcriptRef.current;
+    const speech = speechRef.current;
+    speech?.stop();
+    speechRef.current = null;
+
+    const elapsed = clamp((Date.now() - overallStartRef.current) / 1000, 1, 900);
+    const speechRatio = clamp(speechMsRef.current / 1000 / elapsed, 0, 1);
+    const pauses = pausesRef.current.slice();
+    if (pauseStartRef.current > 0) {
+      const len = (Date.now() - pauseStartRef.current) / 1000;
+      if (len >= 1.2) {
+        pauses.push({ sec: Math.round((pauseStartRef.current - overallStartRef.current) / 1000), len });
+      }
+    }
+    const pins = [
+      ...pinsRef.current,
+      ...pauses.map((pause) => ({
+        sec: pause.sec,
+        type: "pause" as const,
+        label: `${pause.len.toFixed(1)}s hesitation pause`,
+      })),
+    ].filter((pin, index, all) => all.findIndex((p) => p.sec === pin.sec && p.type === pin.type) === index);
+
+    const visionOn = visionState === "on";
+    const metrics: VisionMetrics = {
+      eyeContact: visionOn ? liveRef.current.eyeContact : 70,
+      posture: visionOn ? liveRef.current.posture : 82,
+      gestures: liveRef.current.gestures,
+      fidget: liveRef.current.fidget,
+      wpm: wpmRef.current,
+      fillers: clamp(Math.round(pauses.length * 1.3), 0, 12),
+      durationSec: Math.round(elapsed),
+      speechRatio,
+      pauses,
+      visionAvailable: visionOn,
+    };
+
+    const analysis = analyseWithRules({
+      arena,
+      mode: storeMode,
+      prompt: stages.find((item) => item.kind === "response")?.prompt ?? definition.tagline,
+      transcript: fullText,
+      metrics,
+      pins,
+      stages: capturesRef.current,
+      notes,
+    });
+
+    const localId = uid("r-");
+    let videoKey: string | undefined;
+    const recorder = recorderRef.current;
+    if (recorder) {
+      try {
+        const blob = await recorder.stop();
+        if (blob.size > 0) {
+          await saveVideo(localId, blob);
+          videoKey = localId;
+        }
+      } catch {
+        /* no recording */
+      }
+      recorderRef.current = null;
+    }
+
+    cleanupMedia();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+
+    const report: SessionReport = {
+      id: localId,
+      mode: storeMode,
+      prompt: stages.find((item) => item.kind === "response")?.prompt ?? definition.tagline,
+      createdAt: Date.now(),
+      unlocked: false,
+      videoKey,
+      metrics,
+      analysis,
+    };
+
+    let finalId = localId;
+    const server = await api.analyze({
+      mode: storeMode,
+      prompt: report.prompt,
+      metrics,
+      pins,
+      analysis,
+      stages: capturesRef.current,
+    });
+    if (server?.statusCode === "S1000" && server.report) {
+      finalId = server.report.id;
+      addReport({ ...(server.report as unknown as SessionReport), videoKey });
+    } else {
+      addReport(report);
+    }
+    setDraftPrompt("");
+    navigate(`/report/${finalId}`);
+  }, [addReport, arena, cleanupMedia, definition.tagline, notes, setDraftPrompt, stages, storeMode, visionState]);
+
+  const advanceStage = useCallback(() => {
+    if (finishingRef.current) return;
+    const next = stageIndexRef.current + 1;
+    if (next >= stages.length) {
+      void finish();
+      return;
+    }
+    if (currentStageRef.current) captureStage();
+    enterStage(next);
+  }, [finish, stages.length]);
+
+  advanceRef.current = advanceStage;
+
+  const startSession = () => {
+    if (phase !== "brief") return;
+    setError(null);
+    finishingRef.current = false;
+    capturesRef.current = [];
+    transcriptLenRef.current = 0;
+    transcriptRef.current = "";
+    setTranscript("");
+    pausesRef.current = [];
+    pinsRef.current = [];
+    speechMsRef.current = 0;
+    pauseStartRef.current = 0;
+    wpmRef.current = 0;
+    overallStartRef.current = Date.now();
+
+    if (browserSpeechSupported()) {
+      const speech = startSpeech((text) => {
+        transcriptRef.current = text;
+        setTranscript(text);
+      });
+      if (speech.supported) {
+        speechRef.current = speech;
+        setSpeechOn(true);
+      } else {
+        setSpeechOn(false);
+      }
+    } else {
+      setSpeechOn(false);
+    }
+
+    const stream = streamRef.current;
+    if (stream) {
+      recorderRef.current = createRecorder(stream);
+      startAudioMeter(stream);
+      setVisionState("loading");
+      void startVision(
+        videoRef.current!,
+        overallStartRef.current,
+        (next) => {
+          liveRef.current = { ...next };
+          setLive(next);
+        },
+        (pin) => pinsRef.current.push(pin),
+      ).then((handle) => {
+        visionRef.current = handle;
+        setVisionState(handle ? "on" : "off");
+      });
+    } else {
+      setVisionState("off");
+    }
+
+    enterStage(0);
+  };
+
+  useEffect(() => {
+    if (!running || paused) return;
+    const timer = window.setInterval(() => {
+      const elapsed = (Date.now() - stageStartRef.current - pausedMsRef.current) / 1000;
+      const left = Math.max(0, stageDuration - elapsed);
+      setRemaining(left);
+      if (left <= 0) advanceRef.current();
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [paused, phase, stageDuration, stageIndex, running]);
+
+  const togglePause = () => {
+    if (!running) return;
+    if (paused) {
+      pausedMsRef.current += Date.now() - pausedAtRef.current;
+      recorderRef.current?.resume();
+      setPaused(false);
+    } else {
+      pausedAtRef.current = Date.now();
+      recorderRef.current?.pause();
+      setPaused(true);
+    }
+  };
+
+  const leave = () => {
+    if (running || phase === "finishing") {
+      if (!window.confirm("Leave this arena? The current run will be discarded.")) return;
+    }
+    cleanupMedia();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    navigate("/");
+  };
+
+  const renderRubric = (rubric: RubricDimension[]) => (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {rubric.map((dimension) => (
+        <div key={dimension.id} className="rounded-xl bg-surface-2/70 p-3">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-ink">{dimension.label}</span>
+            <span className="metric text-primary">{dimension.weight}%</span>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">{dimension.description}</p>
+        </div>
+      ))}
+    </div>
+  );
+
+  if (phase === "brief") {
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button onClick={leave} className="btn-ghost h-8 w-8 p-0" aria-label="Back to landing">
+              <ArrowLeft size={16} />
+            </button>
+            <Chip tone="primary">
+              <ArenaIcon size={13} /> {definition.short}
+            </Chip>
+            <Chip>
+              <Timer size={13} /> {definition.durationLabel}
+            </Chip>
+            <Chip tone={browserSpeechSupported() ? "good" : "neutral"}>
+              {browserSpeechSupported() ? <Mic size={13} /> : <MicOff size={13} />}
+              {browserSpeechSupported() ? "Browser transcript ready" : "Transcript unavailable"}
+            </Chip>
+          </div>
+          <button onClick={() => navigate("/")} className="text-[12px] font-semibold text-muted hover:text-ink">
+            Switch arena
+          </button>
+        </div>
+
+        <div className="rounded-3xl bg-gradient-to-br from-white via-white to-surface-2 p-6 shadow-sm md:p-8">
+          <p className="eyebrow">Arena briefing</p>
+          <h1 className="mt-1 font-serif text-[34px] leading-tight text-ink md:text-[44px]">
+            {definition.label}
+          </h1>
+          <p className="mt-1 text-lg italic text-primary">{definition.tagline}</p>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{definition.coach}</p>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            {definition.personas.map((persona) => (
+              <Chip key={persona.name}>
+                <Users size={13} /> {persona.name} · {persona.role}
+              </Chip>
+            ))}
+          </div>
+
+          <div className="mt-6 grid gap-4 lg:grid-cols-2">
+            <div>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-soft">Scoring rubric</p>
+              {renderRubric(definition.rubric)}
+            </div>
+            <div>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-soft">Run shape</p>
+              <div className="space-y-1.5">
+                {stages.map((item, index) => (
+                  <div key={item.id} className="flex items-center justify-between rounded-lg bg-white/70 px-3 py-2 text-[12px] shadow-sm">
+                    <span className="flex items-center gap-2">
+                      <span className="metric grid h-5 w-5 place-items-center rounded-full bg-surface-3 text-[10px] text-muted">
+                        {index + 1}
+                      </span>
+                      <span className="font-medium text-ink">{item.title}</span>
+                    </span>
+                    <span className="metric text-[10px] text-soft">
+                      {item.kind === "prep" ? "prep " : ""}
+                      {fmtClock(item.durationSec)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-3 border-t border-line/20 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              {cameraState === "on" ? (
+                <Chip tone="good">
+                  <Camera size={13} /> Camera ready
+                </Chip>
+              ) : (
+                <button
+                  onClick={() => void enableCamera()}
+                  className="btn-outline px-4 py-2 text-[13px]"
+                  disabled={cameraState === "starting"}
+                >
+                  {cameraState === "starting" ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : cameraState === "denied" ? (
+                    <CameraOff size={15} />
+                  ) : (
+                    <Camera size={15} />
+                  )}
+                  {cameraState === "denied" ? "Camera unavailable" : "Enable camera & mic"}
+                </button>
+              )}
+              <Chip>
+                <ShieldCheck size={13} className="text-accent" /> Video stays local
+              </Chip>
+            </div>
+            <button onClick={startSession} className="btn-primary px-6 py-3 text-sm">
+              <Play size={16} /> Start {definition.short}
+            </button>
+          </div>
+          {error ? <p className="mt-2 text-[12px] font-semibold text-danger">{error}</p> : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={leave} className="btn-ghost h-8 w-8 p-0" aria-label="Leave arena">
+            <ArrowLeft size={16} />
+          </button>
+          <Chip tone="primary">
+            <ArenaIcon size={13} /> {definition.short}
+          </Chip>
+          {stage?.part ? <Chip>{stage.part}</Chip> : null}
+          <Chip>
+            <Timer size={13} /> question {stageIndex + 1}/{stages.length}
+          </Chip>
+          {phase === "prep" ? <Chip tone="good">prepare</Chip> : null}
+          {speechOn ? (
+            <Chip tone="good">
+              <Mic size={13} /> transcript on
+            </Chip>
+          ) : (
+            <Chip>
+              <MicOff size={13} /> no transcript
+            </Chip>
+          )}
+          <Chip tone={visionState === "on" ? "good" : "neutral"}>
+            <Activity size={13} /> vision {visionState}
+          </Chip>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={togglePause} className="btn-ghost px-3 py-2 text-[12px]" disabled={!running}>
+            {paused ? <Play size={14} /> : <Pause size={14} />}
+            {paused ? "Resume" : "Pause"}
+          </button>
+          <button onClick={() => void finish()} className="btn-primary px-4 py-2 text-[12px]" disabled={phase === "finishing"}>
+            <CircleStop size={14} /> Stop & report
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-7">
+          {arena === "thesis" ? (
+            <div className="card">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip tone="primary">Committee room</Chip>
+                {definition.personas.map((persona) => (
+                  <Chip key={persona.name}>
+                    <Users size={12} /> {persona.name}
+                  </Chip>
+                ))}
+              </div>
+              <h2 className="mt-3 font-serif text-2xl text-ink">{stage?.title}</h2>
+              <p className="mt-2 font-serif text-[19px] italic leading-snug text-ink">“{stage?.prompt}”</p>
+              {stage?.detail ? <p className="mt-2 text-[12px] text-muted">{stage.detail}</p> : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {definition.rubric.map((dimension) => (
+                  <span key={dimension.id} className="rounded-full bg-surface-3 px-2.5 py-1 text-[10px] font-semibold text-muted">
+                    {dimension.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {arena === "interview" ? (
+            <div className="card">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip tone="primary">Hiring manager</Chip>
+                <Chip>{stage?.competency ?? "Competency"}</Chip>
+                {phase === "prep" ? <Chip tone="good">think time</Chip> : null}
+              </div>
+              <h2 className="mt-3 font-serif text-2xl text-ink">{stage?.title}</h2>
+              <p className="mt-2 font-serif text-[19px] italic leading-snug text-ink">“{stage?.prompt}”</p>
+              {stage?.detail ? <p className="mt-2 text-[12px] text-muted">{stage.detail}</p> : null}
+              <div className="mt-4 grid grid-cols-4 gap-2">
+                {(["situation", "task", "action", "result"] as const).map((beat) => (
+                  <div
+                    key={beat}
+                    className={cn(
+                      "rounded-lg border px-2 py-1.5 text-center text-[10px] font-bold uppercase tracking-wider",
+                      starLive[beat]
+                        ? "border-accent/40 bg-accent-soft/50 text-accent"
+                        : "border-line/30 bg-surface-2 text-soft",
+                    )}
+                  >
+                    {starLive[beat] ? <Check size={11} className="mx-auto mb-0.5" /> : null}
+                    {beat}
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-[10px] text-soft">
+                STAR is detected from the browser transcript. Speak the beat explicitly.
+              </p>
+            </div>
+          ) : null}
+
+          {arena === "ielts" ? (
+            <div className="card">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip tone="primary">IELTS examiner</Chip>
+                <Chip>{stage?.part ?? "Part 1"}</Chip>
+                {phase === "prep" ? <Chip tone="good">preparation minute</Chip> : null}
+              </div>
+              <h2 className="mt-3 font-serif text-2xl text-ink">{stage?.title}</h2>
+              <div className="mt-2 rounded-xl bg-surface-2/80 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                  {stage?.competency === "Cue card" ? "Cue card" : "Examiner asks"}
+                </p>
+                <p className="mt-1 font-serif text-[18px] italic leading-snug text-ink">“{stage?.prompt}”</p>
+                {stage?.detail ? <p className="mt-1 text-[11px] text-muted">{stage.detail}</p> : null}
+              </div>
+              {stage?.notes || (stage?.part === "Part 2" && phase === "response") ? (
+                <div className="mt-3">
+                  <label className="field-label" htmlFor="cue-notes">
+                    <NotebookPen size={12} className="mr-1 inline" /> Cue-card notes
+                  </label>
+                  <textarea
+                    id="cue-notes"
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    readOnly={phase === "response"}
+                    rows={4}
+                    placeholder="One line per bullet: what / when / why difficult / how you feel"
+                    className="input mt-1 resize-none text-[13px]"
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div className="relative grid h-16 w-16 place-items-center">
+                <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90">
+                  <circle cx="24" cy="24" r="20" fill="none" stroke="#efeeec" strokeWidth="3.5" />
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r="20"
+                    fill="none"
+                    stroke={phase === "prep" ? "#006948" : "#a33900"}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ring}
+                    strokeDashoffset={ring * (1 - timerProgress)}
+                  />
+                </svg>
+                <span className="metric absolute text-[13px] font-semibold text-ink">
+                  {fmtClock(remaining)}
+                </span>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-soft">
+                  {phase === "prep" ? "Prepare" : phase === "response" ? "Speak now" : "Finishing"}
+                </p>
+                <p className="text-[13px] font-semibold text-ink">
+                  {phase === "prep" ? "Think in STAR beats or plan your bullets." : "Keep going until the timer ends."}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {phase === "prep" ? (
+                <button onClick={() => advanceRef.current()} className="btn-ghost px-3 py-2 text-[12px]">
+                  <SkipForward size={14} /> Skip prep
+                </button>
+              ) : (
+                <button onClick={() => advanceRef.current()} className="btn-ghost px-3 py-2 text-[12px]">
+                  <SkipForward size={14} /> Next question
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3 lg:col-span-5">
+          <div className="relative h-[260px] overflow-hidden rounded-2xl bg-gradient-to-br from-surface-4 to-surface-2 shadow-lg">
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              className={cn("h-full w-full object-cover", cameraState === "on" ? "opacity-100" : "opacity-0")}
+            />
+            {cameraState !== "on" ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
+                <Camera size={24} className="text-primary" />
+                <p className="text-[13px] font-semibold text-ink">Camera off</p>
+                <p className="text-[11px] text-muted">Delivery metrics still run from the mic.</p>
+              </div>
+            ) : null}
+            <div className="absolute inset-x-0 top-0 flex items-center justify-between p-2">
+              <span className="metric rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-semibold text-ink">
+                {definition.short}
+              </span>
+              <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-accent">
+                local video
+              </span>
+            </div>
+          </div>
+
+          <div className="card p-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-soft">Live delivery</p>
+              <Waves size={14} className="text-primary" />
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <div className="rounded-lg bg-surface-2/70 p-2">
+                <p className="text-[9px] uppercase tracking-wider text-soft">Gaze</p>
+                <p className="metric text-sm font-semibold text-ink">
+                  {visionState === "on" ? `${live.eyeContact}%` : "—"}
+                </p>
+              </div>
+              <div className="rounded-lg bg-surface-2/70 p-2">
+                <p className="text-[9px] uppercase tracking-wider text-soft">Posture</p>
+                <p className="metric text-sm font-semibold text-ink">
+                  {visionState === "on" ? `${live.posture}%` : "—"}
+                </p>
+              </div>
+              <div className="rounded-lg bg-surface-2/70 p-2">
+                <p className="text-[9px] uppercase tracking-wider text-soft">Pace</p>
+                <p className="metric text-sm font-semibold text-ink">{wpm || "—"}</p>
+              </div>
+            </div>
+            <div className="mt-2 flex h-6 items-end gap-0.5">
+              {Array.from({ length: 24 }).map((_, index) => (
+                <span
+                  key={index}
+                  className="flex-1 rounded-full bg-primary/60"
+                  style={{ height: `${clamp(audioLevel * (0.4 + Math.abs(Math.sin(index * 1.3)) * 0.6), 8, 100)}%` }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="card p-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-soft">Browser transcript</p>
+              <Gauge size={14} className="text-accent" />
+            </div>
+            <p className="mt-1 max-h-32 overflow-y-auto text-[11px] leading-relaxed text-muted">
+              {transcript || (speechOn ? "Listening…" : "Speech recognition is unavailable in this browser. Use Chrome or Edge for content scoring.")}
+            </p>
+            {phase === "response" && arena === "ielts" ? (
+              <p className="mt-1 text-[10px] text-soft">
+                Estimated band updates after the run; this is not an official IELTS score.
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {phase === "finishing" ? (
+        <div className="fixed inset-0 z-40 grid place-items-center bg-ink/40 backdrop-blur-sm">
+          <div className="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 shadow-xl">
+            <Loader2 size={18} className="animate-spin text-primary" />
+            <span className="text-sm font-semibold text-ink">Scoring the arena…</span>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

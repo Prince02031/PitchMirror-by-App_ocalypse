@@ -1,14 +1,25 @@
 import { useEffect } from "react";
 import { AppShell } from "./components/AppShell";
 import { api } from "./lib/api";
-import { useRoute } from "./lib/router";
+import { arenaForMode, type ArenaId } from "./lib/arenas";
+import { navigate, useRoute } from "./lib/router";
 import { useStore } from "./lib/store";
+import { ArenaRunner } from "./screens/ArenaRunner";
 import { CohortsScreen } from "./screens/Cohorts";
 import { LandingScreen } from "./screens/Landing";
-import { PracticeScreen } from "./screens/Practice";
 import { ProgressScreen } from "./screens/Progress";
 import { ReportScreen } from "./screens/Report";
 import { SimulatorScreen } from "./screens/Simulator";
+
+function ArenaRedirect() {
+  const mode = useStore((state) => state.lastMode);
+  useEffect(() => {
+    navigate(`/arena/${arenaForMode(mode)}`);
+  }, [mode]);
+  return null;
+}
+
+const ARENA_PATHS = new Set<ArenaId>(["thesis", "interview", "ielts"]);
 
 export default function App() {
   const path = useRoute();
@@ -22,8 +33,12 @@ export default function App() {
     return () => clearInterval(timer);
   }, [setOnline]);
 
+  const arenaMatch = path.match(/^\/arena\/([a-z]+)$/);
+  const arena = arenaMatch && ARENA_PATHS.has(arenaMatch[1] as ArenaId) ? (arenaMatch[1] as ArenaId) : null;
+
   let screen = <LandingScreen />;
-  if (path === "/practice") screen = <PracticeScreen />;
+  if (arena) screen = <ArenaRunner arena={arena} />;
+  else if (path === "/practice") screen = <ArenaRedirect />;
   else if (path === "/report" || path.startsWith("/report/")) screen = <ReportScreen />;
   else if (path === "/progress") screen = <ProgressScreen />;
   else if (path === "/cohorts") screen = <CohortsScreen />;
