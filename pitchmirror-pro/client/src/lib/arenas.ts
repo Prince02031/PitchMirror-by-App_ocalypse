@@ -104,7 +104,7 @@ export const ARENAS: Record<ArenaId, ArenaDefinition> = {
   },
   interview: {
     id: "interview",
-    label: "Behavioural Interview Arena",
+    label: "Job and Behavioural Interview Arena",
     short: "Job Interview",
     route: "/arena/interview",
     tagline: "Structure the story. Own the outcome.",

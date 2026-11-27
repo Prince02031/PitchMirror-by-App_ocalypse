@@ -30,6 +30,7 @@ import {
   generateCorrelator,
   generateOtp,
   maskMsisdn,
+  normaliseMsisdn,
   poisha,
   uid,
 } from "../lib/format";
@@ -39,7 +40,7 @@ import { navigate, reportIdFromPath, useRoute } from "../lib/router";
 import { useStore } from "../lib/store";
 import type { SessionReport } from "../lib/types";
 
-type UnlockStage = "closed" | "choose" | "caas-otp" | "caas-done" | "sub";
+type UnlockStage = "closed" | "choose" | "bind" | "caas-otp" | "caas-done" | "sub";
 
 function scoreTone(score: number): "good" | "primary" | "bad" {
   if (score >= 75) return "good";
@@ -60,6 +61,8 @@ export function ReportScreen() {
   const addSms = useStore((s) => s.addSms);
   const activateSubscription = useStore((s) => s.activateSubscription);
   const account = useStore((s) => s.account);
+  const bindStart = useStore((s) => s.bindStart);
+  const verifyOtp = useStore((s) => s.verifyOtp);
   const setDraftPrompt = useStore((s) => s.setDraftPrompt);
   const setMode = useStore((s) => s.setMode);
 
@@ -86,6 +89,11 @@ export function ReportScreen() {
     amount: number;
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [bindMsisdn, setBindMsisdn] = useState("");
+  const [bindOtp, setBindOtp] = useState("");
+  const [bindCode, setBindCode] = useState<string | null>(null);
+  const [bindError, setBindError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<"caas" | "sub" | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const unlocked = Boolean(report && (report.unlocked || subscription.active));
@@ -295,13 +303,62 @@ export function ReportScreen() {
     setToast("S1000 charging notification settled the ledger. Report unlocked.");
   };
 
+  const beginBind = (action: "caas" | "sub") => {
+    setPendingAction(action);
+    setBindError(null);
+    setBindOtp("");
+    setBindCode(null);
+    setStage("bind");
+  };
+
+  const sendBindOtp = async () => {
+    const tel = normaliseMsisdn(bindMsisdn);
+    if (!tel) {
+      setBindError("Enter a valid Banglalink number: 019/014 XXXXXXXX.");
+      return;
+    }
+    const response = await api.requestOtp(tel);
+    if (response && response.statusCode !== "S1000") {
+      setBindError(String(response.statusDetail ?? "OTP request failed."));
+      return;
+    }
+    const code = String(response?.demoOtp ?? generateOtp());
+    bindStart(tel, code);
+    setBindCode(code);
+    setBindError(null);
+    setToast("OTP sent. Demo code shown below.");
+  };
+
+  const confirmBind = async () => {
+    const tel = normaliseMsisdn(bindMsisdn);
+    if (!tel) {
+      setBindError("Enter a valid Banglalink number.");
+      return;
+    }
+    const localOk = verifyOtp(bindOtp);
+    const response = await api.verifyOtp(tel, bindOtp);
+    if (!localOk && response?.statusCode !== "S1000") {
+      setBindError(String(response?.statusDetail ?? "Wrong code, expired, or too many attempts."));
+      return;
+    }
+    if (pendingAction === "sub") {
+      setStage("sub");
+    } else {
+      setStage("choose");
+      void startCaas();
+    }
+  };
+
   const startSubscription = () => {
     if (!consent) return;
+    if (!account.verified) {
+      beginBind("sub");
+      return;
+    }
     void api.subscribe(
       "BDT 15.00 per week, auto-renewing, charged to the Banglalink balance. Unlimited practice reports. STOP anytime.",
     );
     activateSubscription();
-    void api.subscribe().then(() => undefined);
     addSms({
       direction: "in",
       peer: "21213",
@@ -840,7 +897,10 @@ export function ReportScreen() {
                 <p className="metric mt-1 text-2xl font-bold text-primary">
                   {bdt(15)} <span className="text-[12px] font-normal text-muted">/ 7 days</span>
                 </p>
-                <button onClick={() => setStage("sub")} className="btn-primary mt-3 w-full py-2 text-[13px]">
+                <button
+                  onClick={() => (account.verified ? setStage("sub") : beginBind("sub"))}
+                  className="btn-primary mt-3 w-full py-2 text-[13px]"
+                >
                   Subscribe &amp; unlock all
                 </button>
               </div>
@@ -867,23 +927,84 @@ export function ReportScreen() {
         open={stage !== "closed"}
         onClose={() => setStage("closed")}
         title={
-          stage === "sub"
-            ? "Weekly Prep Pass"
-            : stage === "caas-otp"
-              ? "Verify the CaaS OTP"
-              : stage === "caas-done"
-                ? "Charge settled"
-                : "Unlock this report"
+          stage === "bind"
+            ? "Bind your SIM"
+            : stage === "sub"
+              ? "Weekly Prep Pass"
+              : stage === "caas-otp"
+                ? "Verify the CaaS OTP"
+                : stage === "caas-done"
+                  ? "Charge settled"
+                  : "Unlock this report"
         }
         badge={
           <Chip tone={stage === "caas-done" ? "good" : "primary"}>
-            {stage === "caas-otp" ? "P1003 → nothing charged yet" : "Banglalink AppLink"}
+            {stage === "bind"
+              ? "one-time /otp/request → /otp/verify"
+              : stage === "caas-otp"
+                ? "P1003 → nothing charged yet"
+                : "Banglalink AppLink"}
           </Chip>
         }
       >
+        {stage === "bind" ? (
+          <div className="space-y-3">
+            <p className="text-[12px] leading-relaxed text-muted">
+              Charge and subscription need a subscriber number. Bind it once with an OTP; every
+              later payment uses this number without asking again.
+            </p>
+            <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2">
+              <span className="metric text-[13px] text-muted">+880</span>
+              <input
+                value={bindMsisdn}
+                onChange={(event) => setBindMsisdn(event.target.value)}
+                placeholder="1988 123456"
+                inputMode="tel"
+                className="metric w-full bg-transparent text-sm text-ink outline-none placeholder:text-soft"
+                aria-label="Banglalink number"
+              />
+            </div>
+            {bindCode ? (
+              <>
+                <div className="rounded-xl bg-surface-2 p-3 text-[12px] text-muted">
+                  Demo mode: your binding OTP is{" "}
+                  <span className="metric text-base font-bold text-primary">{bindCode}</span>. In
+                  production it arrives by SMS.
+                </div>
+                <input
+                  value={bindOtp}
+                  onChange={(event) => setBindOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="6-digit OTP"
+                  inputMode="numeric"
+                  className="input metric text-center text-lg tracking-[0.35em]"
+                  aria-label="Binding OTP"
+                />
+                <button
+                  onClick={() => void confirmBind()}
+                  disabled={bindOtp.length !== 6}
+                  className="btn-primary w-full py-2.5 text-sm"
+                >
+                  Verify SIM &amp; continue <ArrowRight size={15} />
+                </button>
+              </>
+            ) : (
+              <button onClick={() => void sendBindOtp()} className="btn-primary w-full py-2.5 text-sm">
+                Send OTP
+              </button>
+            )}
+            {bindError ? <p className="text-[12px] font-semibold text-danger">{bindError}</p> : null}
+            <p className="text-center text-[11px] text-soft">
+              One number per account. OTP expires in 5 minutes.
+            </p>
+          </div>
+        ) : null}
+
         {stage === "choose" ? (
           <div className="space-y-3">
-            <button onClick={startCaas} className="w-full rounded-xl bg-surface-2 p-4 text-left transition hover:bg-surface-3">
+            <button
+              onClick={() => (account.verified ? void startCaas() : beginBind("caas"))}
+              className="w-full rounded-xl bg-surface-2 p-4 text-left transition hover:bg-surface-3"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-ink">Pay per mock · {bdt(5)}</span>
                 <ArrowRight size={15} className="text-primary" />
@@ -893,7 +1014,10 @@ export function ReportScreen() {
                 requestCorrelator.
               </p>
             </button>
-            <button onClick={() => setStage("sub")} className="w-full rounded-xl bg-primary-soft/40 p-4 text-left transition hover:bg-primary-soft/60">
+            <button
+              onClick={() => (account.verified ? setStage("sub") : beginBind("sub"))}
+              className="w-full rounded-xl bg-primary-soft/40 p-4 text-left transition hover:bg-primary-soft/60"
+            >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-ink">Weekly Pass · {bdt(15)}</span>
                 <ArrowRight size={15} className="text-primary" />

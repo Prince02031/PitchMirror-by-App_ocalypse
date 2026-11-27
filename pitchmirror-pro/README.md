@@ -245,18 +245,17 @@ cd ../server && npm run build   # TypeScript output in server/dist
 
 ## Demo walkthrough
 
-1. **Bind a SIM** — enter any valid Banglalink-format number, e.g. `01988123456`. Click
-   *Send OTP & start*. In mock mode the 6-digit code appears inside the modal. Verify.
-2. **Pick an arena** — Thesis Viva, Behavioural Interview or IELTS Speaking from the landing
-   cards. Each loads a different stage flow and rubric.
-3. **Start** — allow camera + mic for video, or choose *Use microphone only*.
-4. **Run** — answer each stage; the timer auto-advances, or press *Next question*.
+1. **Pick an arena** — Job Interview or IELTS Speaking from the landing cards
+   (Thesis Viva is available directly at `/arena/thesis`).
+2. **Start** — allow camera + mic for video, or choose *Use microphone only*.
+3. **Run** — answer each stage; the timer auto-advances, or press *Next question*.
    IELTS Part 2 shows a cue card and notes during the preparation minute.
-5. **Report** — free preview, then unlock with the sandbox CaaS OTP (BDT 5) or weekly pass.
-6. **Replay** — local video is attached to the report; click timeline pins to jump.
-7. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
-8. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
-9. **Simulator** — trigger OTP SMS, a CaaS debit, the USSD menu, and inspect webhook payloads.
+4. **Report** — free preview. At unlock, if the SIM is not bound, a one-time OTP binding appears
+   inside the payment modal, then the CaaS OTP unlocks the report (or choose the weekly pass).
+5. **Replay** — local video is attached to the report; click timeline pins to jump.
+6. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
+7. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
+8. **Simulator** — trigger OTP SMS, a CaaS debit, the USSD menu, and inspect webhook payloads.
 
 > Everything above works without a carrier account. Real Applink traffic requires
 > `APPLINK_MODE=live`, live credentials and a static egress IP.
