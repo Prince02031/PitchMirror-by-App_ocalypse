@@ -11,7 +11,7 @@ import type {
   Subscription,
   WebhookEvent,
 } from "./types";
-import { seedCandidates, seedCohorts, seedReports, seedSms, seedWebhooks } from "./seed";
+import { seedCandidates, seedCohorts, seedSms, seedWebhooks } from "./seed";
 import { uid } from "./format";
 
 interface State {
@@ -38,6 +38,7 @@ interface State {
   setDraftPrompt: (prompt: string) => void;
   addReport: (report: SessionReport) => void;
   upsertReports: (reports: SessionReport[]) => void;
+  deleteReport: (id: string) => void;
   unlockReport: (id: string) => void;
 
   activateSubscription: () => void;
@@ -72,7 +73,7 @@ export const useStore = create<State>()(
   persist(
     (set, get) => ({
       account: emptyAccount,
-      reports: seedReports,
+      reports: [],
       subscription: { active: false, since: null, renewsAt: null },
       sms: seedSms,
       webhooks: seedWebhooks,
@@ -132,6 +133,9 @@ export const useStore = create<State>()(
             reports: Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt),
           };
         }),
+
+      deleteReport: (id) =>
+        set((s) => ({ reports: s.reports.filter((report) => report.id !== id) })),
 
       unlockReport: (id) =>
         set((s) => ({
