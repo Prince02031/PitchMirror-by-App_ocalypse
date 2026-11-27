@@ -216,16 +216,15 @@ cd ../server && npm run build                  # TypeScript output in server/dis
 
 ## First run walkthrough
 
-1. **Bind a SIM** — enter a Banglalink-format number such as `01988123456`, click
-   *Send OTP & start*. In mock mode the 6-digit code appears in the modal. Verify.
-2. **Pick an arena** — Thesis, Job, or IELTS from the landing cards.
-3. **Start** — allow camera + mic for video, or choose *Use microphone only*.
-4. **Run** — answer the stages; the timer auto-advances, or press *Next question*.
+1. **Pick an arena** — Thesis, Job, or IELTS from the landing cards.
+2. **Start** — allow camera + mic for video, or choose *Use microphone only*.
+3. **Run** — answer the stages; the timer auto-advances, or press *Next question*.
    IELTS Part 2 shows the cue card and a note area during preparation.
-5. **Report** — free preview, then unlock with the sandbox CaaS OTP (BDT 5) or weekly pass.
-6. **Replay** — the local video is attached to the report; click timeline pins to jump.
-7. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
-8. **Simulator** — trigger OTP, CaaS debit, USSD, and inspect webhook payloads.
+4. **Report** — free preview. At unlock, if the SIM is not bound yet, a one-time OTP binding
+   appears inside the payment modal, then the sandbox CaaS OTP unlocks the report.
+5. **Replay** — the local video is attached to the report; click timeline pins to jump.
+6. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
+7. **Simulator** — trigger OTP, CaaS debit, USSD, and inspect webhook payloads.
 
 ---
 

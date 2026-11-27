@@ -15,7 +15,6 @@ import {
   NotebookPen,
   Pause,
   Play,
-  ShieldCheck,
   SkipForward,
   Timer,
   Users,
@@ -542,10 +541,6 @@ export function ArenaRunner({ arena }: Props) {
             <Chip>
               <Timer size={13} /> {definition.durationLabel}
             </Chip>
-            <Chip tone={browserSpeechSupported() ? "good" : "neutral"}>
-              {browserSpeechSupported() ? <Mic size={13} /> : <MicOff size={13} />}
-              {browserSpeechSupported() ? "Browser transcript ready" : "Transcript unavailable"}
-            </Chip>
           </div>
           <button onClick={() => navigate("/")} className="text-[12px] font-semibold text-muted hover:text-ink">
             Switch arena
@@ -557,8 +552,6 @@ export function ArenaRunner({ arena }: Props) {
           <h1 className="mt-1 font-serif text-[34px] leading-tight text-ink md:text-[44px]">
             {definition.label}
           </h1>
-          <p className="mt-1 text-lg italic text-primary">{definition.tagline}</p>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted">{definition.coach}</p>
 
           <div className="mt-5 flex flex-wrap gap-2">
             {definition.personas.map((persona) => (
@@ -638,9 +631,6 @@ export function ArenaRunner({ arena }: Props) {
                   {cameraState === "audio" ? <Chip tone="good">Microphone only</Chip> : null}
                 </>
               )}
-              <Chip>
-                <ShieldCheck size={13} className="text-accent" /> Video stays local
-              </Chip>
             </div>
             <button onClick={startSession} className="btn-primary px-6 py-3 text-sm">
               <Play size={16} /> Start {definition.short}
