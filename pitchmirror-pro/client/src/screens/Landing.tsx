@@ -11,11 +11,6 @@ const CARDS: { key: Mode; icon: typeof Briefcase }[] = [
   { key: "ielts", icon: Mic },
 ];
 
-const PERSONAS: Record<string, string> = {
-  job: "ID: HR-CORP-MTO",
-  ielts: "BAND 8.5 TARGET",
-};
-
 export function LandingScreen() {
   const mode = useStore((s) => s.lastMode);
   const setMode = useStore((s) => s.setMode);
@@ -69,11 +64,10 @@ export function LandingScreen() {
                 </div>
                 <h3 className="mt-4 font-serif text-[22px] leading-tight text-ink">{meta.label}</h3>
                 <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted">{meta.blurb}</p>
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line/30 pt-3">
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-line/30 pt-3">
                   <span className="flex items-center gap-1 text-[13px] font-semibold text-primary">
                     Enter arena <ArrowRight size={15} />
                   </span>
-                  <span className="metric text-[11px] text-soft">{PERSONAS[key]}</span>
                 </div>
               </button>
             );
