@@ -106,8 +106,32 @@ export const api = {
     });
   },
 
+  subStatus() {
+    return call<ApplinkResponse>("/api/billing/sub/status");
+  },
+
   unsubscribe() {
     return call<ApplinkResponse>("/api/billing/sub/stop", { method: "POST" });
+  },
+
+  mentorFeedback() {
+    return call<{
+      statusCode: string;
+      feedback: Array<{
+        id: number;
+        report_id: string;
+        sender_msisdn: string;
+        tip_text: string;
+        received_at: string;
+      }>;
+    }>("/api/mentor-feedback");
+  },
+
+  scheduleSession(sessionId: string, scheduledInterviewAt: string) {
+    return call<ApplinkResponse>(`/api/sessions/${sessionId}/schedule`, {
+      method: "POST",
+      body: JSON.stringify({ scheduledInterviewAt }),
+    });
   },
 
   sendSms(to: string, message: string) {
