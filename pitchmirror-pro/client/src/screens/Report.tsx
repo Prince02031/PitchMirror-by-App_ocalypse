@@ -120,6 +120,11 @@ export function ReportScreen() {
       setRemoteChecked(true);
       return;
     }
+    const local = reports.some((item) => item.id === routeId);
+    if (local) {
+      setRemoteChecked(true);
+      return;
+    }
     let cancelled = false;
     void api.report(routeId).then((response) => {
       if (cancelled) return;
@@ -131,10 +136,11 @@ export function ReportScreen() {
     return () => {
       cancelled = true;
     };
-  }, [routeId, upsertReports]);
+  }, [routeId, reports, upsertReports]);
 
   useEffect(() => {
     if (!report) return;
+    if (!report.sessionId && !report.shareCode) return;
     void api.report(report.id).then((response) => {
       if (
         response?.statusCode === "S1000" &&
@@ -144,7 +150,8 @@ export function ReportScreen() {
         unlockReport(report.id);
       }
     });
-  }, [report?.id, unlockReport]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report?.id, report?.sessionId, report?.shareCode, unlockReport]);
 
   useEffect(() => {
     if (!toast) return;

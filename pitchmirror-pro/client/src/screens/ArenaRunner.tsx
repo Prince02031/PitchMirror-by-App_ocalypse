@@ -56,6 +56,29 @@ const MODE_OF: Record<ArenaId, Mode> = {
   ielts: "ielts",
 };
 
+function mediaErrorMessage(error: unknown): string {
+  const name =
+    error && typeof error === "object" && "name" in error
+      ? String((error as { name?: string }).name)
+      : "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Camera permission is blocked. Click the camera/lock icon in the address bar, set Camera to Allow, then reload. On Windows also check Settings → Privacy & security → Camera.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No camera was detected. Connect a webcam, close other apps, or use microphone-only mode.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "The camera is busy in another app (Zoom, Teams, Camera). Close it and retry.";
+  }
+  if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError") {
+    return "The camera does not support the requested resolution. Retry with basic settings.";
+  }
+  if (name === "SecurityError") {
+    return "Camera access requires HTTPS or localhost. Open the app through https:// or http://localhost.";
+  }
+  return `Camera could not start${name ? ` (${name})` : ""}. Allow the browser prompt and retry, or use microphone-only mode.`;
+}
+
 export function ArenaRunner({ arena }: Props) {
   const definition = ARENAS[arena];
   const ArenaIcon = ARENA_ICON[arena];
@@ -72,7 +95,7 @@ export function ArenaRunner({ arena }: Props) {
   const [notes, setNotes] = useState("");
   const [transcript, setTranscript] = useState("");
   const [speechOn, setSpeechOn] = useState(false);
-  const [cameraState, setCameraState] = useState<"off" | "starting" | "on" | "denied">("off");
+  const [cameraState, setCameraState] = useState<"off" | "starting" | "on" | "denied" | "audio">("off");
   const [visionState, setVisionState] = useState<"loading" | "on" | "off">("off");
   const [live, setLive] = useState<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
   const [wpm, setWpm] = useState(0);
@@ -135,26 +158,73 @@ export function ArenaRunner({ arena }: Props) {
   useEffect(() => () => cleanupMedia(), [cleanupMedia]);
 
   useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !streamRef.current) return;
+    if (video.srcObject !== streamRef.current) {
+      video.srcObject = streamRef.current;
+    }
+    void video.play().catch(() => undefined);
+  }, [phase, cameraState]);
+
+  useEffect(() => {
     setMode(storeMode);
   }, [setMode, storeMode]);
 
   const enableCamera = async () => {
     setCameraState("starting");
     setError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraState("denied");
+      setError("This browser does not expose camera access. Use Chrome or Edge over HTTPS or localhost.");
+      return;
+    }
+    if (!window.isSecureContext) {
+      setCameraState("denied");
+      setError("Camera access requires HTTPS or localhost. Open the app through https:// or http://localhost.");
+      return;
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-        audio: true,
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+          audio: true,
+        });
+      } catch (first) {
+        const name = first && typeof first === "object" && "name" in first ? String((first as { name?: string }).name) : "";
+        if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError" || name === "NotFoundError") {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        } else {
+          throw first;
+        }
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
       }
       setCameraState("on");
-    } catch {
+    } catch (caught) {
       setCameraState("denied");
-      setError("Camera or microphone unavailable. The arena still runs with speech and timers.");
+      setError(mediaErrorMessage(caught));
+    }
+  };
+
+  const enableMicOnly = async () => {
+    setCameraState("starting");
+    setError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraState("denied");
+      setError("This browser does not expose microphone access. Use Chrome or Edge over HTTPS or localhost.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      setCameraState("audio");
+    } catch (caught) {
+      setCameraState("denied");
+      setError(mediaErrorMessage(caught));
     }
   };
 
@@ -382,21 +452,28 @@ export function ArenaRunner({ arena }: Props) {
 
     const stream = streamRef.current;
     if (stream) {
-      recorderRef.current = createRecorder(stream);
+      const hasVideo = stream.getVideoTracks().length > 0;
+      if (hasVideo) {
+        recorderRef.current = createRecorder(stream);
+      }
       startAudioMeter(stream);
-      setVisionState("loading");
-      void startVision(
-        videoRef.current!,
-        overallStartRef.current,
-        (next) => {
-          liveRef.current = { ...next };
-          setLive(next);
-        },
-        (pin) => pinsRef.current.push(pin),
-      ).then((handle) => {
-        visionRef.current = handle;
-        setVisionState(handle ? "on" : "off");
-      });
+      if (hasVideo) {
+        setVisionState("loading");
+        void startVision(
+          videoRef.current!,
+          overallStartRef.current,
+          (next) => {
+            liveRef.current = { ...next };
+            setLive(next);
+          },
+          (pin) => pinsRef.current.push(pin),
+        ).then((handle) => {
+          visionRef.current = handle;
+          setVisionState(handle ? "on" : "off");
+        });
+      } else {
+        setVisionState("off");
+      }
     } else {
       setVisionState("off");
     }
@@ -517,6 +594,18 @@ export function ArenaRunner({ arena }: Props) {
             </div>
           </div>
 
+          {cameraState === "on" ? (
+            <div className="mt-4 overflow-hidden rounded-2xl bg-ink shadow-inner">
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                playsInline
+                className="aspect-video w-full object-cover"
+              />
+            </div>
+          ) : null}
+
           <div className="mt-6 flex flex-col gap-3 border-t border-line/20 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-2">
               {cameraState === "on" ? (
@@ -524,20 +613,30 @@ export function ArenaRunner({ arena }: Props) {
                   <Camera size={13} /> Camera ready
                 </Chip>
               ) : (
-                <button
-                  onClick={() => void enableCamera()}
-                  className="btn-outline px-4 py-2 text-[13px]"
-                  disabled={cameraState === "starting"}
-                >
-                  {cameraState === "starting" ? (
-                    <Loader2 size={15} className="animate-spin" />
-                  ) : cameraState === "denied" ? (
-                    <CameraOff size={15} />
-                  ) : (
-                    <Camera size={15} />
-                  )}
-                  {cameraState === "denied" ? "Camera unavailable" : "Enable camera & mic"}
-                </button>
+                <>
+                  <button
+                    onClick={() => void enableCamera()}
+                    className="btn-outline px-4 py-2 text-[13px]"
+                    disabled={cameraState === "starting"}
+                  >
+                    {cameraState === "starting" ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : cameraState === "denied" ? (
+                      <CameraOff size={15} />
+                    ) : (
+                      <Camera size={15} />
+                    )}
+                    {cameraState === "denied" ? "Retry camera" : "Enable camera & mic"}
+                  </button>
+                  <button
+                    onClick={() => void enableMicOnly()}
+                    className="btn-ghost px-4 py-2 text-[13px]"
+                    disabled={cameraState === "starting"}
+                  >
+                    <Mic size={15} /> Use microphone only
+                  </button>
+                  {cameraState === "audio" ? <Chip tone="good">Microphone only</Chip> : null}
+                </>
               )}
               <Chip>
                 <ShieldCheck size={13} className="text-accent" /> Video stays local
@@ -547,7 +646,11 @@ export function ArenaRunner({ arena }: Props) {
               <Play size={16} /> Start {definition.short}
             </button>
           </div>
-          {error ? <p className="mt-2 text-[12px] font-semibold text-danger">{error}</p> : null}
+          {error ? (
+            <div className="mt-3 rounded-xl bg-danger-soft/50 px-3 py-2 text-[12px] leading-relaxed text-danger">
+              <strong>Media error:</strong> {error}
+            </div>
+          ) : null}
         </div>
       </div>
     );
@@ -577,6 +680,11 @@ export function ArenaRunner({ arena }: Props) {
               <MicOff size={13} /> no transcript
             </Chip>
           )}
+          {cameraState === "on" && running ? (
+            <Chip tone="good">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" /> recording video
+            </Chip>
+          ) : null}
           <Chip tone={visionState === "on" ? "good" : "neutral"}>
             <Activity size={13} /> vision {visionState}
           </Chip>
@@ -733,6 +841,7 @@ export function ArenaRunner({ arena }: Props) {
               ref={videoRef}
               muted
               playsInline
+              autoPlay
               className={cn("h-full w-full object-cover", cameraState === "on" ? "opacity-100" : "opacity-0")}
             />
             {cameraState !== "on" ? (
