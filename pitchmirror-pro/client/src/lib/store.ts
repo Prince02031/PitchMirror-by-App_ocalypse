@@ -37,10 +37,12 @@ interface State {
   setMode: (mode: Mode) => void;
   setDraftPrompt: (prompt: string) => void;
   addReport: (report: SessionReport) => void;
+  upsertReports: (reports: SessionReport[]) => void;
   unlockReport: (id: string) => void;
 
   activateSubscription: () => void;
   stopSubscription: () => void;
+  syncSubscription: (active: boolean, renewsAt: number | null) => void;
 
   addSms: (event: Omit<SmsEvent, "id" | "at"> & { at?: number }) => void;
   addWebhook: (event: Omit<WebhookEvent, "id" | "at"> & { at?: number }) => void;
@@ -113,7 +115,24 @@ export const useStore = create<State>()(
       setMode: (mode) => set({ lastMode: mode }),
       setDraftPrompt: (prompt) => set({ draftPrompt: prompt }),
 
-      addReport: (report) => set((s) => ({ reports: [report, ...s.reports] })),
+      addReport: (report) => set((s) => ({ reports: [report, ...s.reports.filter((r) => r.id !== report.id)] })),
+
+      upsertReports: (incoming) =>
+        set((s) => {
+          const merged = new Map(s.reports.map((report) => [report.id, report]));
+          for (const remote of incoming) {
+            const local = merged.get(remote.id);
+            merged.set(remote.id, {
+              ...local,
+              ...remote,
+              videoKey: local?.videoKey ?? remote.videoKey,
+            });
+          }
+          return {
+            reports: Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt),
+          };
+        }),
+
       unlockReport: (id) =>
         set((s) => ({
           reports: s.reports.map((r) => (r.id === id ? { ...r, unlocked: true } : r)),
@@ -130,6 +149,14 @@ export const useStore = create<State>()(
       stopSubscription: () =>
         set((s) => ({
           subscription: { ...s.subscription, active: false, renewsAt: null },
+        })),
+      syncSubscription: (active, renewsAt) =>
+        set((s) => ({
+          subscription: {
+            active,
+            since: active ? s.subscription.since ?? Date.now() : null,
+            renewsAt,
+          },
         })),
 
       addSms: (event) =>

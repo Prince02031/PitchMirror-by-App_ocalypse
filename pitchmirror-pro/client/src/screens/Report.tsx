@@ -51,6 +51,7 @@ export function ReportScreen() {
   const path = useRoute();
   const routeId = reportIdFromPath(path);
   const reports = useStore((s) => s.reports);
+  const upsertReports = useStore((s) => s.upsertReports);
   const subscription = useStore((s) => s.subscription);
   const unlockReport = useStore((s) => s.unlockReport);
   const addCharge = useStore((s) => s.addCharge);
@@ -63,9 +64,11 @@ export function ReportScreen() {
   const setMode = useStore((s) => s.setMode);
 
   const report: SessionReport | undefined = useMemo(() => {
-    if (routeId) return reports.find((r) => r.id === routeId) ?? reports[0];
+    if (routeId) return reports.find((r) => r.id === routeId);
     return reports[0];
   }, [reports, routeId]);
+
+  const [remoteChecked, setRemoteChecked] = useState(!routeId);
 
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -93,13 +96,42 @@ export function ReportScreen() {
       setVideoUrl(null);
       return;
     }
+    let objectUrl: string | null = null;
     void getVideoUrl(report.videoKey).then((url) => {
+      objectUrl = url;
       if (!cancelled) setVideoUrl(url);
     });
     return () => {
       cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [report?.videoKey]);
+
+  useEffect(() => {
+    void api.reports().then((response) => {
+      if (response?.statusCode === "S1000") {
+        upsertReports(response.reports as unknown as SessionReport[]);
+      }
+    });
+  }, [upsertReports]);
+
+  useEffect(() => {
+    if (!routeId) {
+      setRemoteChecked(true);
+      return;
+    }
+    let cancelled = false;
+    void api.report(routeId).then((response) => {
+      if (cancelled) return;
+      if (response?.statusCode === "S1000" && response.report) {
+        upsertReports([response.report as unknown as SessionReport]);
+      }
+      setRemoteChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId, upsertReports]);
 
   useEffect(() => {
     if (!report) return;
@@ -121,10 +153,20 @@ export function ReportScreen() {
   }, [toast]);
 
   if (!report) {
+    if (routeId && !remoteChecked) {
+      return (
+        <Card className="py-16 text-center">
+          <h2 className="font-serif text-3xl text-ink">Loading report…</h2>
+          <p className="mt-2 text-sm text-muted">Fetching it from the server ledger.</p>
+        </Card>
+      );
+    }
     return (
       <Card className="py-16 text-center">
-        <h2 className="font-serif text-3xl text-ink">No report yet</h2>
-        <p className="mt-2 text-sm text-muted">Run one practice session to generate a report.</p>
+        <h2 className="font-serif text-3xl text-ink">Report not found</h2>
+        <p className="mt-2 text-sm text-muted">
+          This run is not in the local store or on the server for this account.
+        </p>
         <button onClick={() => navigate("/practice")} className="btn-primary mt-5 px-5 py-2.5 text-sm">
           Open practice arena <ArrowRight size={15} />
         </button>
@@ -136,7 +178,10 @@ export function ReportScreen() {
   const meta = MODE_META[report.mode];
   const pin = (sec: number) => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video) {
+      setToast("No local recording for this run — pins need the in-browser video.");
+      return;
+    }
     video.currentTime = sec;
     void video.play();
     setPlaying(true);
@@ -325,7 +370,14 @@ export function ReportScreen() {
           <button onClick={exportDossier} className="btn-outline px-4 py-2 text-[13px]">
             <Download size={15} /> Export dossier
           </button>
-          <button onClick={() => navigate("/practice")} className="btn-primary px-4 py-2 text-[13px]">
+          <button
+            onClick={() => {
+              setMode(report.mode);
+              setDraftPrompt(report.prompt);
+              navigate("/practice");
+            }}
+            className="btn-primary px-4 py-2 text-[13px]"
+          >
             <RefreshCw size={15} /> Retake module
           </button>
         </div>
@@ -444,7 +496,13 @@ export function ReportScreen() {
                 ref={videoRef}
                 src={videoUrl}
                 className="h-full w-full object-cover"
-                onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+                onTimeUpdate={(event) => {
+                  const video = event.currentTarget;
+                  if (loopPin !== null && video.currentTime > loopPin + 3) {
+                    video.currentTime = loopPin;
+                  }
+                  setTime(video.currentTime);
+                }}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
                 onEnded={() => setPlaying(false)}

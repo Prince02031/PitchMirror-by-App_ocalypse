@@ -3,7 +3,6 @@ import { withUser, type AuthedRequest } from "../auth.js";
 import { buildAnalysis } from "../analysis.js";
 import type { Mode, TimelinePin, VisionMetrics } from "../analysisHelpers.js";
 import { db, randomId, subscriptionActive, type ReportRow } from "../db/index.js";
-
 export const sessionsRouter = Router();
 
 const MODES: Mode[] = ["thesis", "job", "ielts", "pitch", "custom"];
@@ -13,6 +12,7 @@ function serialiseReport(row: ReportRow, unlocked: boolean): Record<string, unkn
   return {
     ...parsed,
     id: row.id,
+    sessionId: row.session_id,
     shareCode: row.share_code,
     unlocked,
     createdAt: new Date(row.created_at.replace(" ", "T") + "Z").getTime(),
@@ -41,6 +41,7 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
 
   const report = {
     id: reportId,
+    sessionId,
     shareCode,
     mode,
     prompt,

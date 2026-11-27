@@ -53,6 +53,7 @@ export interface ReportAnalysis {
 
 export interface SessionReport {
   id: string;
+  sessionId?: string;
   shareCode?: string;
   mode: Mode;
   prompt: string;

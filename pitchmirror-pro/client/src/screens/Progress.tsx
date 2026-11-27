@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   CheckCircle2,
@@ -27,7 +27,6 @@ import { clamp, fmtClock, maskMsisdn, relTime } from "../lib/format";
 import { api } from "../lib/api";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
-
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
 
 function toLocalInput(ts: number): string {
@@ -37,25 +36,60 @@ function toLocalInput(ts: number): string {
 
 export function ProgressScreen() {
   const reports = useStore((s) => s.reports);
+  const upsertReports = useStore((s) => s.upsertReports);
   const subscription = useStore((s) => s.subscription);
   const activateSubscription = useStore((s) => s.activateSubscription);
   const stopSubscription = useStore((s) => s.stopSubscription);
+  const syncSubscription = useStore((s) => s.syncSubscription);
   const targetAt = useStore((s) => s.targetAt);
   const setTarget = useStore((s) => s.setTarget);
   const reminderOn = useStore((s) => s.reminderOn);
   const setReminder = useStore((s) => s.setReminder);
-  const sms = useStore((s) => s.sms);
   const addSms = useStore((s) => s.addSms);
   const addWebhook = useStore((s) => s.addWebhook);
   const account = useStore((s) => s.account);
 
   const [now, setNow] = useState(Date.now());
   const [toast, setToast] = useState<string | null>(null);
+  const [mentorTips, setMentorTips] = useState<
+    Array<{ id: string; sender: string; text: string; at: number }>
+  >([]);
+  const subscriptionActionRef = useRef(0);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const syncStartedAt = Date.now();
+    void api.reports().then((response) => {
+      if (response?.statusCode === "S1000") {
+        upsertReports(response.reports as unknown as typeof reports);
+      }
+    });
+    void api.subStatus().then((response) => {
+      if (response?.statusCode === "S1000" && subscriptionActionRef.current < syncStartedAt) {
+        const status = String(response.subscriptionStatus ?? "");
+        syncSubscription(
+          status === "REGISTERED" || status === "TRIAL",
+          response.renewsAt ? new Date(String(response.renewsAt)).getTime() : null,
+        );
+      }
+    });
+    void api.mentorFeedback().then((response) => {
+      if (response?.statusCode === "S1000") {
+        setMentorTips(
+          response.feedback.map((entry) => ({
+            id: `fb-${entry.id}`,
+            sender: entry.sender_msisdn,
+            text: entry.tip_text,
+            at: new Date(entry.received_at.replace(" ", "T") + "Z").getTime(),
+          })),
+        );
+      }
+    });
+  }, [upsertReports, syncSubscription]);
 
   useEffect(() => {
     if (!toast) return;
@@ -84,8 +118,7 @@ export function ProgressScreen() {
   const mins = Math.floor((remaining % 3600000) / 60000);
   const secs = Math.floor((remaining % 60000) / 1000);
 
-  const shareCode = (last?.shareCode ?? (last?.id ?? "pitch-demo").replace(/[^a-z0-9]/gi, "").slice(-12)).toUpperCase();
-  const tips = sms.filter((event) => event.direction === "in").slice(0, 3);
+  const shareCode = (last?.shareCode ?? (last?.id ?? "pitch-demo").replace(/[^a-z0-9]/gi, "").slice(-12)).toUpperCase();  const tips = mentorTips;
 
   const chartData = {
     labels: sorted.map((report) => new Date(report.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
@@ -115,10 +148,20 @@ export function ProgressScreen() {
   };
 
   const startPass = () => {
-    void api.subscribe(
-      "BDT 15.00 per week, auto-renewing, charged to the Banglalink balance. Unlimited reports. STOP anytime.",
-    );
+    subscriptionActionRef.current = Date.now();
     activateSubscription();
+    void api
+      .subscribe(
+        "BDT 15.00 per week, auto-renewing, charged to the Banglalink balance. Unlimited reports. STOP anytime.",
+      )
+      .then((response) => {
+        if (response?.statusCode === "S1000") {
+          const renewsAt = response.renewsAt
+            ? new Date(String(response.renewsAt)).getTime()
+            : Date.now() + 7 * 24 * 60 * 60 * 1000;
+          syncSubscription(true, renewsAt);
+        }
+      });
     addSms({
       direction: "in",
       peer: "21213",
@@ -144,8 +187,11 @@ export function ProgressScreen() {
   };
 
   const stopPass = () => {
-    void api.unsubscribe();
+    subscriptionActionRef.current = Date.now();
     stopSubscription();
+    void api.unsubscribe().then((response) => {
+      if (response?.statusCode === "S1000") syncSubscription(false, null);
+    });
     addSms({
       direction: "in",
       peer: "21213",
@@ -276,7 +322,8 @@ export function ProgressScreen() {
           <div className="flex items-center justify-between">
             <span className="eyebrow">High-stakes countdown</span>
             <Chip tone="good">
-              <span className="h-1.5 w-1.5 animate-ping rounded-full bg-accent" /> armed
+              <span className={reminderOn ? "h-1.5 w-1.5 animate-ping rounded-full bg-accent" : "h-1.5 w-1.5 rounded-full bg-soft"} />{" "}
+              {reminderOn ? "armed" : "paused"}
             </Chip>
           </div>
           <h2 className="mt-1 font-serif text-2xl text-ink">Real viva / interview target</h2>
@@ -335,7 +382,22 @@ export function ProgressScreen() {
           </div>
 
           <button
-            onClick={() => setToast("Reminder rescheduled for the selected slot.")}
+            onClick={async () => {
+              const latestWithSession = reports.find((report) => report.sessionId);
+              if (!latestWithSession?.sessionId) {
+                setToast("No server-backed session yet. Run a practice session first.");
+                return;
+              }
+              const response = await api.scheduleSession(
+                latestWithSession.sessionId,
+                new Date(targetAt).toISOString(),
+              );
+              setToast(
+                response?.statusCode === "S1000"
+                  ? "Reminder scheduled on the server."
+                  : "Could not schedule the reminder.",
+              );
+            }}
             className="btn-ghost mt-3 w-full py-2 text-[12px]"
           >
             <Bell size={14} /> Reschedule reminder
@@ -377,11 +439,11 @@ export function ProgressScreen() {
                 No tips yet. Text PM FEEDBACK from a mentor handset.
               </p>
             ) : (
-              tips.map((tip) => (
+              tips.slice(0, 3).map((tip) => (
                 <div key={tip.id} className="rounded-lg bg-surface-2/60 p-3">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-                      <MessageSquare size={13} className="text-primary" /> {tip.peer}
+                      <MessageSquare size={13} className="text-primary" /> {maskMsisdn(tip.sender)}
                     </span>
                     <Chip>{relTime(tip.at)}</Chip>
                   </div>

@@ -42,6 +42,8 @@ export function withUser(req: Request, _res: Response, next: NextFunction): void
       /* expired or invalid -> demo fallback */
     }
   }
-  (req as AuthedRequest).user = user ?? demoUser;
+  // Re-read the demo row so subscription/profile changes are never served stale.
+  const fallback = userById(demoUser.id) ?? demoUser;
+  (req as AuthedRequest).user = user ?? fallback;
   next();
 }
