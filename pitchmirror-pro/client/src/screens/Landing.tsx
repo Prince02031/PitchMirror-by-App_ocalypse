@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  Activity,
   ArrowRight,
   Briefcase,
   CheckCircle2,
-  ChevronRight,
   Focus,
   Lock,
   Mic,
@@ -13,7 +11,6 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
-  Timer,
 } from "lucide-react";
 import { Card, Chip, Modal, SectionHead, Toast } from "../components/ui";
 import {
@@ -72,7 +69,6 @@ export function LandingScreen() {
   const bindStart = useStore((s) => s.bindStart);
   const verifyOtp = useStore((s) => s.verifyOtp);
   const addSms = useStore((s) => s.addSms);
-  const reports = useStore((s) => s.reports);
 
   const [custom, setCustom] = useState(draftPrompt);
   const [msisdn, setMsisdn] = useState("");
@@ -84,7 +80,6 @@ export function LandingScreen() {
   const [toast, setToast] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(300);
 
-  const latest = reports[0];
   const chosen = MODE_META[mode];
 
   useEffect(() => {
@@ -103,11 +98,6 @@ export function LandingScreen() {
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [otpOpen, account.otpSentAt]);
-
-  const headline = useMemo(() => {
-    if (!latest) return null;
-    return latest.analysis.readinessScore;
-  }, [latest]);
 
   const sendOtp = async () => {
     setError(null);
@@ -174,32 +164,6 @@ export function LandingScreen() {
           IELTS monologues. Processed in your browser, unlocked with instant Banglalink cardless
           micro-passes.
         </p>
-
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-[12px] text-muted">
-          <span className="metric flex items-center gap-1.5">
-            <span className="h-2 w-2 animate-ping rounded-full bg-accent" />
-            <strong className="text-ink">On-device</strong> MediaPipe Holistic
-          </span>
-          <span className="hidden h-3 w-px bg-line sm:block" />
-          <span className="metric flex items-center gap-1.5">
-            <Timer size={14} className="text-primary" />
-            <strong className="text-ink">60s</strong> timed run
-          </span>
-          <span className="hidden h-3 w-px bg-line sm:block" />
-          <span className="metric flex items-center gap-1.5">
-            <Activity size={14} className="text-accent" /> Instant local report
-          </span>
-        </div>
-
-        {latest ? (
-          <button
-            onClick={() => navigate(`/report/${latest.id}`)}
-            className="mx-auto mt-5 flex items-center gap-2 rounded-full bg-white/80 px-4 py-2 text-[12px] font-semibold text-ink shadow-sm transition hover:shadow"
-          >
-            Last run readiness <span className="metric text-primary">{headline}/100</span>
-            <ChevronRight size={14} />
-          </button>
-        ) : null}
       </section>
 
       <section>
