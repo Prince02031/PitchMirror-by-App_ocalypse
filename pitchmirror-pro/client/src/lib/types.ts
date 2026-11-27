@@ -1,6 +1,6 @@
 export type Mode = "thesis" | "job" | "ielts" | "pitch" | "custom";
 
-export type PinType = "gaze" | "pause" | "gesture" | "filler";
+export type PinType = "gaze" | "pause" | "gesture" | "filler" | "posture";
 
 export interface TimelinePin {
   sec: number;
@@ -17,6 +17,7 @@ export interface VisionMetrics {
   wpm: number;
   fillers: number;
   durationSec: number;
+  recordingDurationSec?: number;
   speechRatio: number;
   pauses: { sec: number; len: number }[];
   visionAvailable?: boolean;
@@ -70,6 +71,7 @@ export interface ReportAnalysis {
   stageResults?: StageResult[];
   transcriptSource?: "browser" | "none";
   confidence?: "measured" | "estimated";
+  fillerCount?: number;
 }
 
 export interface SessionReport {

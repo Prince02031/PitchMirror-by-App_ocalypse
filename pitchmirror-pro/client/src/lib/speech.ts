@@ -105,7 +105,7 @@ export function startSpeech(
 
   return {
     supported: true,
-    getText: () => finalText.trim(),
+    getText: () => `${finalText}${interimText}`.trim(),
     stop: () => {
       active = false;
       try {

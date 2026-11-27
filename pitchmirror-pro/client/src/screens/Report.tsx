@@ -73,6 +73,7 @@ export function ReportScreen() {
   const [remoteChecked, setRemoteChecked] = useState(!routeId);
 
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoDuration, setVideoDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [speed, setSpeed] = useState(1);
@@ -83,8 +84,10 @@ export function ReportScreen() {
   const [otpError, setOtpError] = useState<string | null>(null);
   const [charge, setCharge] = useState<{
     txId: string;
+    reportId: string;
     correlator: string;
-    demoOtp: string;
+    demoOtp: string | null;
+    fromServer: boolean;
     amount: number;
   } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -99,6 +102,10 @@ export function ReportScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    setVideoDuration(0);
+    setTime(0);
+    setPlaying(false);
+    setLoopPin(null);
     if (!report?.videoKey) {
       setVideoUrl(null);
       return;
@@ -149,16 +156,13 @@ export function ReportScreen() {
     if (!report) return;
     if (!report.sessionId && !report.shareCode) return;
     void api.report(report.id).then((response) => {
-      if (
-        response?.statusCode === "S1000" &&
-        response.report.unlocked &&
-        !report.unlocked
-      ) {
-        unlockReport(report.id);
+      if (response?.statusCode === "S1000" && response.report?.unlocked) {
+        upsertReports([response.report as unknown as SessionReport]);
+        if (!report.unlocked) unlockReport(report.id);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report?.id, report?.sessionId, report?.shareCode, unlockReport]);
+  }, [report?.id, report?.sessionId, report?.shareCode, unlockReport, upsertReports]);
 
   useEffect(() => {
     if (!toast) return;
@@ -187,13 +191,32 @@ export function ReportScreen() {
 
   const { analysis, metrics } = report;
   const meta = MODE_META[report.mode];
+  const highestPinSec = analysis.timelinePins.reduce((max, p) => Math.max(max, p.sec), 0);
+  const replayDuration = Math.max(
+    1,
+    videoDuration || 0,
+    metrics.recordingDurationSec ?? 0,
+    metrics.durationSec || 0,
+    highestPinSec,
+    time,
+  );
+  const activePins = analysis.timelinePins
+    .filter((p) => time >= p.sec - 0.4 && time <= p.sec + 3.2)
+    .sort((a, b) => Math.abs(time - a.sec) - Math.abs(time - b.sec));
+
+  const syncVideoDuration = (video: HTMLVideoElement) => {
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      setVideoDuration((prev) => (Math.abs(prev - video.duration) > 0.1 ? video.duration : prev));
+    }
+  };
+
   const pin = (sec: number) => {
     const video = videoRef.current;
     if (!video) {
       setToast("No local recording for this run — pins need the in-browser video.");
       return;
     }
-    video.currentTime = sec;
+    video.currentTime = clamp(sec, 0, replayDuration);
     void video.play();
     setPlaying(true);
   };
@@ -201,17 +224,45 @@ export function ReportScreen() {
   const seek = (delta: number) => {
     const video = videoRef.current;
     if (!video) return;
-    video.currentTime = clamp(video.currentTime + delta, 0, video.duration || 0);
+    const cap =
+      Number.isFinite(video.duration) && video.duration > 0 ? video.duration : replayDuration;
+    video.currentTime = clamp(video.currentTime + delta, 0, cap);
+  };
+
+  const ensureServerReport = async (): Promise<string> => {
+    if (report.sessionId || report.shareCode) return report.id;
+    const synced = await api.analyze({
+      mode: report.mode,
+      prompt: report.prompt,
+      metrics: report.metrics,
+      pins: report.analysis.timelinePins,
+      analysis: report.analysis,
+    });
+    if (synced?.statusCode === "S1000" && synced.report) {
+      const serverReport = {
+        ...(synced.report as unknown as SessionReport),
+        videoKey: report.videoKey,
+      };
+      upsertReports([serverReport]);
+      navigate(`/report/${serverReport.id}`);
+      return serverReport.id;
+    }
+    return report.id;
   };
 
   const startCaas = async () => {
     const fallbackTx = uid("trx-");
     const fallbackCorrelator = generateCorrelator();
     const fallbackOtp = generateOtp();
-    const server = await api.startCharge(report.id, 5);
+    const targetReportId = await ensureServerReport();
+    const server = await api.startCharge(targetReportId, 5);
 
     if (server?.alreadyUnlocked) {
-      unlockReport(report.id);
+      const fresh = await api.report(targetReportId);
+      if (fresh?.statusCode === "S1000" && fresh.report) {
+        upsertReports([fresh.report as unknown as SessionReport]);
+      }
+      unlockReport(targetReportId);
       setToast("This report is already unlocked.");
       return;
     }
@@ -219,14 +270,18 @@ export function ReportScreen() {
     const fromServer = server?.statusCode === "P1003";
     const txId = String(fromServer ? server.externalTrxId : fallbackTx);
     const correlator = String(fromServer ? server.requestCorrelator : fallbackCorrelator);
-    const demoOtp = String(fromServer && server.demoOtp ? server.demoOtp : fallbackOtp);
+    const demoOtp = fromServer
+      ? typeof server.demoOtp === "string"
+        ? server.demoOtp
+        : null
+      : fallbackOtp;
 
-    setCharge({ txId, correlator, demoOtp, amount: 5 });
+    setCharge({ txId, reportId: targetReportId, correlator, demoOtp, fromServer, amount: 5 });
     setOtp("");
     setOtpError(null);
     addCharge({
       id: txId,
-      reportId: report.id,
+      reportId: targetReportId,
       amountPoisha: poisha(5),
       status: "PENDING",
       correlator: null,
@@ -256,23 +311,51 @@ export function ReportScreen() {
 
   const confirmCaas = async () => {
     if (!charge) return;
-    if (otp.trim() !== charge.demoOtp) {
+    if (!charge.fromServer && charge.demoOtp && otp.trim() !== charge.demoOtp) {
       setOtpError("Wrong OTP. Re-prompt against the same correlator — do not restart the charge.");
       return;
     }
-    const server = await api.verifyCharge(charge.txId, otp);
-    const ok = server?.statusCode === "S1000" || otp.trim() === charge.demoOtp;
+    const server = await api.verifyCharge(charge.txId, otp.trim());
+    const ok = charge.fromServer
+      ? server?.statusCode === "S1000"
+      : server?.statusCode === "S1000" || otp.trim() === charge.demoOtp;
     if (!ok) {
-      setOtpError(String(server?.statusDetail ?? "Verification failed."));
+      setOtpError(String(server?.statusDetail ?? "Wrong OTP. Re-prompt against the same correlator — do not restart the charge."));
       return;
     }
     updateCharge(charge.txId, { status: "VERIFIED" });
+
+    // In live mode, chargingNotification settles asynchronously — poll until settled.
+    if (charge.fromServer && server?.settled === false) {
+      setToast("OTP verified — waiting for Banglalink charging notification to settle…");
+      let settledReport: SessionReport | null = null;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const polled = await api.report(charge.reportId);
+        if (polled?.statusCode === "S1000" && polled.report?.unlocked) {
+          settledReport = polled.report as unknown as SessionReport;
+          break;
+        }
+      }
+      if (!settledReport) {
+        setStage("closed");
+        setToast("OTP verified. Waiting on carrier notification — refresh shortly to unlock.");
+        return;
+      }
+      updateCharge(charge.txId, { status: "SETTLED" });
+      upsertReports([settledReport]);
+      unlockReport(charge.reportId);
+      setStage("caas-done");
+      setToast("S1000 charging notification settled the ledger. Report unlocked.");
+      return;
+    }
+
     const internalTrxId = `911${Date.now().toString().slice(-10)}`;
     addWebhook({
       path: "/api/applink/caas/charging-notification",
       channel: "caas",
       status: "200 OK · S1000",
-      simulated: true,
+      simulated: !charge.fromServer,
       payload: {
         timeStamp: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) + " " + new Date().toTimeString().slice(0, 5),
         TotalAmount: "5.00",
@@ -294,7 +377,11 @@ export function ReportScreen() {
       text: `[Banglalink CaaS] Charged ${bdt(5)} for PitchMirror evaluation. Balance updated. Reply STOP to opt out of weekly passes.`,
       status: "delivered",
     });
-    unlockReport(report.id);
+    const fresh = await api.report(charge.reportId);
+    if (fresh?.statusCode === "S1000" && fresh.report) {
+      upsertReports([fresh.report as unknown as SessionReport]);
+    }
+    unlockReport(charge.reportId);
     setStage("caas-done");
     setToast("S1000 charging notification settled the ledger. Report unlocked.");
   };
@@ -345,13 +432,13 @@ export function ReportScreen() {
     }
   };
 
-  const startSubscription = () => {
+  const startSubscription = async () => {
     if (!consent) return;
     if (!account.verified) {
       beginBind("sub");
       return;
     }
-    void api.subscribe(
+    await api.subscribe(
       "BDT 15.00 per week, auto-renewing, charged to the Banglalink balance. Unlimited practice reports. STOP anytime.",
     );
     activateSubscription();
@@ -376,6 +463,10 @@ export function ReportScreen() {
         status: "REGISTERED",
       },
     });
+    const fresh = await api.report(report.id);
+    if (fresh?.statusCode === "S1000" && fresh.report) {
+      upsertReports([fresh.report as unknown as SessionReport]);
+    }
     unlockReport(report.id);
     setStage("closed");
     setToast("Weekly Pass active. Unlimited reports unlocked.");
@@ -566,17 +657,20 @@ export function ReportScreen() {
             <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
               <Play size={18} className="text-primary" /> Local video replay
             </h3>
-            <Chip>{metrics.durationSec}s · zero cloud</Chip>
+            <Chip>{Math.round(replayDuration)}s · zero cloud</Chip>
           </div>
 
-          <div className="relative mt-3 aspect-video overflow-hidden rounded-xl bg-surface-4 shadow-inner">
+          <div className="group relative mt-3 aspect-video overflow-hidden rounded-xl bg-surface-4 shadow-inner">
             {videoUrl ? (
               <video
                 ref={videoRef}
                 src={videoUrl}
                 className="h-full w-full object-cover"
+                onLoadedMetadata={(event) => syncVideoDuration(event.currentTarget)}
+                onDurationChange={(event) => syncVideoDuration(event.currentTarget)}
                 onTimeUpdate={(event) => {
                   const video = event.currentTarget;
+                  syncVideoDuration(video);
                   if (loopPin !== null && video.currentTime > loopPin + 3) {
                     video.currentTime = loopPin;
                   }
@@ -584,7 +678,13 @@ export function ReportScreen() {
                 }}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
-                onEnded={() => setPlaying(false)}
+                onEnded={(event) => {
+                  const video = event.currentTarget;
+                  setPlaying(false);
+                  if (video.currentTime > videoDuration) {
+                    setVideoDuration(video.currentTime);
+                  }
+                }}
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-surface-3 to-surface-2 p-6 text-center">
@@ -606,7 +706,10 @@ export function ReportScreen() {
                     video.pause();
                   }
                 }}
-                className="absolute inset-0 m-auto grid h-14 w-14 place-items-center rounded-full bg-primary/90 text-white shadow-lg transition hover:scale-105"
+                className={cn(
+                  "absolute inset-0 m-auto grid h-14 w-14 place-items-center rounded-full bg-primary/90 text-white shadow-lg transition hover:scale-105",
+                  playing ? "opacity-0 group-hover:opacity-100" : "opacity-100",
+                )}
                 aria-label={playing ? "Pause video" : "Play video"}
               >
                 {playing ? <Pause size={24} /> : <Play size={24} className="ml-1" />}
@@ -614,12 +717,31 @@ export function ReportScreen() {
             ) : null}
             <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-2">
               <span className="metric rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-medium text-ink">
-                REPLAY {fmtClock(time)} / {fmtClock(metrics.durationSec)}
+                REPLAY {fmtClock(time)} / {fmtClock(replayDuration)}
               </span>
               <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-accent">
                 Gaze mesh on-device
               </span>
             </div>
+            {activePins.length > 0 ? (
+              <div className="pointer-events-none absolute inset-x-2 bottom-2 flex flex-wrap gap-1.5">
+                {activePins.slice(0, 2).map((active, idx) => (
+                  <div
+                    key={`${active.sec}-${active.type}-${idx}`}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-md backdrop-blur-sm",
+                      active.good ? "bg-accent/90" : "bg-danger/90",
+                    )}
+                  >
+                    <span className="metric rounded bg-black/20 px-1 py-0.5 text-[9px] uppercase tracking-wider">
+                      {active.type}
+                    </span>
+                    <span className="metric text-[10px] opacity-90">{fmtClock(active.sec)}</span>
+                    <span>{active.label}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-3">
@@ -628,35 +750,86 @@ export function ReportScreen() {
               <span className="metric">{analysis.timelinePins.length} keypoints</span>
             </div>
             <div className="relative mt-2 h-9">
-              <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-surface-4">
+              <div
+                onClick={(event) => {
+                  const video = videoRef.current;
+                  if (!video) return;
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const ratio = clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+                  const nextTime = ratio * replayDuration;
+                  video.currentTime = nextTime;
+                  setTime(nextTime);
+                }}
+                className="absolute inset-x-0 top-3 h-2 cursor-pointer overflow-hidden rounded-full bg-surface-4"
+              >
                 <div
-                  className="h-full rounded-full bg-primary/40"
-                  style={{ width: `${(time / Math.max(1, metrics.durationSec)) * 100}%` }}
+                  className="h-full rounded-full bg-primary/50"
+                  style={{ width: `${clamp((time / replayDuration) * 100, 0, 100)}%` }}
                 />
               </div>
-              {analysis.timelinePins.map((p, index) => (
-                <button
-                  key={`${p.sec}-${index}`}
-                  onClick={() => pin(p.sec)}
-                  title={`${fmtClock(p.sec)} — ${p.label}`}
-                  className={cn(
-                    "absolute -top-0.5 flex -translate-x-1/2 flex-col items-center",
-                    p.good ? "text-accent" : "text-danger",
-                  )}
-                  style={{ left: `${clamp((p.sec / Math.max(1, metrics.durationSec)) * 100, 2, 98)}%` }}
-                >
-                  <span
+              {analysis.timelinePins.map((p, index) => {
+                const isActive = time >= p.sec - 0.4 && time <= p.sec + 3.2;
+                return (
+                  <button
+                    key={`${p.sec}-${index}`}
+                    onClick={() => pin(p.sec)}
+                    title={`${fmtClock(p.sec)} — ${p.label}`}
                     className={cn(
-                      "grid h-3.5 w-3.5 place-items-center rounded-full text-white shadow",
-                      p.good ? "bg-accent" : "bg-danger",
+                      "absolute -top-0.5 flex -translate-x-1/2 flex-col items-center transition-transform",
+                      p.good ? "text-accent" : "text-danger",
+                      isActive && "scale-110",
                     )}
+                    style={{ left: `${clamp((p.sec / replayDuration) * 100, 2, 98)}%` }}
                   >
-                    {p.good ? <Check size={8} /> : <span className="h-1 w-1 rounded-full bg-white" />}
-                  </span>
-                  <span className="metric mt-0.5 text-[9px]">{fmtClock(p.sec)}</span>
-                </button>
-              ))}
+                    <span
+                      className={cn(
+                        "grid h-3.5 w-3.5 place-items-center rounded-full text-white shadow",
+                        p.good ? "bg-accent" : "bg-danger",
+                        isActive && "ring-2 ring-white",
+                      )}
+                    >
+                      {p.good ? <Check size={8} /> : <span className="h-1 w-1 rounded-full bg-white" />}
+                    </span>
+                    <span className="metric mt-0.5 text-[9px]">{fmtClock(p.sec)}</span>
+                  </button>
+                );
+              })}
             </div>
+
+            {analysis.timelinePins.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {analysis.timelinePins.map((p, index) => {
+                  const isActive = time >= p.sec - 0.4 && time <= p.sec + 3.2;
+                  return (
+                    <button
+                      key={`chip-${p.sec}-${p.type}-${index}`}
+                      type="button"
+                      onClick={() => pin(p.sec)}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-[11px] transition",
+                        p.good
+                          ? isActive
+                            ? "border-accent bg-accent text-white"
+                            : "border-accent/25 bg-accent-soft/40 text-ink hover:border-accent/60"
+                          : isActive
+                            ? "border-danger bg-danger text-white"
+                            : "border-danger/25 bg-danger-soft/40 text-ink hover:border-danger/60",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "metric text-[10px] font-semibold",
+                          isActive ? "text-white" : p.good ? "text-accent" : "text-danger",
+                        )}
+                      >
+                        {fmtClock(p.sec)}
+                      </span>
+                      <span className="truncate">{p.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2/60 p-2">
               <div className="flex items-center gap-1">
@@ -965,9 +1138,15 @@ export function ReportScreen() {
               </p>
             </div>
             <p className="text-[12px] text-muted">
-              Demo mode: the carrier OTP is{" "}
-              <span className="metric text-base font-bold text-primary">{charge.demoOtp}</span>. In
-              production this arrives by SMS from Banglalink; the app never stores it.
+              {charge.demoOtp ? (
+                <>
+                  Demo mode: the carrier OTP is{" "}
+                  <span className="metric text-base font-bold text-primary">{charge.demoOtp}</span>.
+                  In production this arrives by SMS from Banglalink; the app never stores it.
+                </>
+              ) : (
+                "Enter the 6-digit OTP sent by Banglalink SMS to confirm this charge."
+              )}
             </p>
             <input
               value={otp}

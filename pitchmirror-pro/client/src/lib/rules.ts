@@ -148,9 +148,11 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   const words = wordsOf(text);
   const wordCount = words.length;
   const minutes = Math.max(0.25, input.metrics.durationSec / 60);
+  const hasTranscript = wordCount >= 8;
   const wpm = Math.round(input.metrics.wpm || wordCount / minutes || 0);
   const numbers = (text.match(NUMBERS) ?? []).length;
-  const fillers = FILLERS.reduce((total, filler) => total + countPhrase(text, filler), 0) + input.metrics.fillers;
+  const transcriptFillers = FILLERS.reduce((total, filler) => total + countPhrase(text, filler), 0);
+  const fillers = hasTranscript ? transcriptFillers : input.metrics.fillers;
   const fillerRate = wordCount > 0 ? (fillers / wordCount) * 100 : 0;
   const discourse = DISCOURSE.reduce((total, phrase) => total + countPhrase(text, phrase), 0);
   const unique = new Set(words).size;
@@ -159,8 +161,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   const iCount = countPhrase(text, "i");
   const weCount = countPhrase(text, "we");
   const star = starPresence(text);
-  const delivery = deliveryScore(input.metrics);
-  const hasTranscript = wordCount >= 8;
+  const delivery = deliveryScore({ ...input.metrics, fillers });
 
   const scores: RubricScore[] = [];
 
@@ -261,12 +262,19 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
         ? text
         : "No transcript was captured. Enable browser speech recognition (Chrome/Edge) or type notes before the next run for content scoring.",
     wpm: wpm || 0,
-    starScore: {
-      situation: Math.max(1, Math.min(9, Math.round(readiness / 11))),
-      task: Math.max(1, Math.min(9, Math.round(readiness / 12))),
-      action: Math.max(1, Math.min(9, Math.round(readiness / 10))),
-      result: Math.max(1, Math.min(9, Math.round(readiness / 13))),
-    },
+    starScore: hasTranscript
+      ? {
+          situation: clamp(3 + countTerms(text, STAR_TERMS.situation) * 2 + (star.situation ? 2 : 0), 1, 9),
+          task: clamp(3 + countTerms(text, STAR_TERMS.task) * 2 + (star.task ? 2 : 0), 1, 9),
+          action: clamp(3 + countTerms(text, STAR_TERMS.action) * 2 + (star.action ? 2 : 0), 1, 9),
+          result: clamp(3 + countTerms(text, STAR_TERMS.result) * 2 + Math.min(numbers, 2) * 2, 1, 9),
+        }
+      : {
+          situation: Math.max(1, Math.min(9, Math.round(readiness / 11))),
+          task: Math.max(1, Math.min(9, Math.round(readiness / 12))),
+          action: Math.max(1, Math.min(9, Math.round(readiness / 10))),
+          result: Math.max(1, Math.min(9, Math.round(readiness / 13))),
+        },
     ieltsBand:
       input.arena === "ielts"
         ? {
@@ -292,5 +300,6 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
     stageResults,
     transcriptSource: hasTranscript ? "browser" : "none",
     confidence: hasTranscript ? "measured" : "estimated",
+    fillerCount: fillers,
   };
 }
