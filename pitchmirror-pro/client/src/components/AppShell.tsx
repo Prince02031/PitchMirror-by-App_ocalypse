@@ -1,22 +1,18 @@
 import type { ReactNode } from "react";
-import { Activity, BarChart3, Home, Layers, ShieldCheck, Smartphone, Video } from "lucide-react";
-import { cn, maskMsisdn } from "../lib/format";
+import { Activity, BarChart3, Home, Smartphone, Video } from "lucide-react";
+import { cn } from "../lib/format";
 import { navigate, useRoute } from "../lib/router";
-import { useStore } from "../lib/store";
 
 const NAV = [
   { path: "/", label: "Landing", icon: Home },
   { path: "/practice", label: "Practice", icon: Video },
   { path: "/report", label: "Report", icon: Activity },
   { path: "/progress", label: "Progress", icon: BarChart3 },
-  { path: "/cohorts", label: "Cohorts", icon: Layers },
   { path: "/simulator", label: "Simulator", icon: Smartphone },
 ];
 
 export function AppShell({ children }: { children: ReactNode }): ReactNode {
   const path = useRoute();
-  const online = useStore((s) => s.online);
-  const account = useStore((s) => s.account);
 
   const active = (target: string) =>
     target === "/" ? path === "/" : path === target || path.startsWith(target + "/");
@@ -37,9 +33,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
             </span>
             <span className="leading-tight">
               <span className="block font-serif text-[17px] text-ink">PitchMirror Pro</span>
-              <span className="metric block text-[10px] uppercase tracking-widest text-soft">
-                Banglalink · BDT
-              </span>
             </span>
           </button>
 
@@ -66,25 +59,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
           </nav>
 
           <div className="flex items-center gap-3">
-            <span
-              className={cn(
-                "hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:flex",
-                online ? "bg-accent-soft/60 text-accent" : "bg-surface-3 text-muted",
-              )}
-              title={online ? "Connected to local API" : "No backend — local demo mode"}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  online ? "bg-accent" : "bg-primary-bright",
-                )}
-              />
-              {online ? "API connected" : "Demo mode"}
-            </span>
-            <span className="hidden items-center gap-1.5 rounded-full bg-white/70 px-3 py-1.5 text-[12px] font-semibold text-ink shadow-sm sm:flex">
-              <ShieldCheck size={14} className="text-accent" />
-              {account.verified ? maskMsisdn(account.msisdn) : "SIM not bound"}
-            </span>
             <button
               className="rounded-full bg-primary p-2 text-white shadow md:hidden"
               onClick={() => navigate("/practice")}
@@ -120,12 +94,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
       <main className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
 
       <footer className="mt-10 border-t border-line/30 bg-white/50">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-[12px] text-muted md:flex-row lg:px-8">
-          <p className="flex items-center gap-2 text-center md:text-left">
-            <ShieldCheck size={15} className="shrink-0 text-accent" />
-            Video never leaves this device. Only compact audio and vision telemetry would be sent
-            for AI analysis.
-          </p>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-3 px-4 py-6 text-[12px] text-muted lg:px-8">
           <div className="flex flex-wrap items-center justify-center gap-3">
             <span>Banglalink CaaS compliant</span>
             <span className="text-line">•</span>
