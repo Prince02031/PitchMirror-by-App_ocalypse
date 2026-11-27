@@ -76,11 +76,36 @@ No paid AI account is required.
 | Scoring | Deterministic rule engine (fillers, STAR, thesis markers, IELTS proxies) | $0 |
 | Delivery | MediaPipe Holistic + WebAudio (pauses, pace, volume) | $0 |
 | Examiner voice | Browser SpeechSynthesis (optional) | $0 |
+| AI questions (job interview, IELTS) | OpenRouter free models with live fallback | $0 |
 | Video | MediaRecorder → IndexedDB | $0 |
 
 Optional free-tier providers (Groq/Gemini free) can refine scoring later; the app works without them.
 Browser transcript is Chrome/Edge only; otherwise the report falls back to delivery metrics and
 labels itself `estimated`.
+
+### Optional: AI-generated questions (free)
+
+Job interview and IELTS. Add a free OpenRouter key to `pitchmirror-pro/server/.env`:
+
+```dotenv
+OPENROUTER_API_KEY=sk-or-...
+OPENROUTER_MODELS=nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3.5-lightning:free,nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free
+```
+
+Restart the API. Both arenas then offer two sources:
+
+- **Predefined set** — unchanged.
+- **AI-generated set** — chat screen, questions only, no chat history stored, scoring stays local.
+  - Job interview: give role/company/topics; free models write exactly three behavioural questions
+    (ownership, failure, conflict) with 15 seconds of think time and 90 seconds per answer.
+  - IELTS: give topics or test focus and pick Band 6/7/8; free models build 4 Part 1 questions,
+    a cue card with 4 bullets, and 3 Part 3 discussion questions, using the official timings.
+
+Without a key the AI option is disabled and the predefined flow still works.
+
+The configured `OPENROUTER_MODELS` chain is a starting point, not a hard list. On each request the
+server also asks OpenRouter `/api/v1/models` (cached 10 minutes) for every currently free
+text model and appends them as fallbacks. If a model is retired or renamed, a live one still runs.
 
 ---
 
@@ -289,6 +314,8 @@ All variables live in `pitchmirror-pro/server/.env`.
 | `APPLINK_CAAS_BALANCE_URL` | optional | `…/caas/get/balance` | Confirm provisioning first |
 | `SIMULATOR_ENABLED` | no | `true` | Judge simulator routes |
 | `DB_PATH` | no | `data/pitchmirror.db` | SQLite file |
+| `OPENROUTER_API_KEY` | optional | `sk-or-...` | Enables AI-generated job-interview and IELTS questions |
+| `OPENROUTER_MODELS` | optional | `nvidia/nemotron-3.5-super-vl:free,...` | Ordered free-model fallback chain |
 
 Startup refuses to boot with missing credentials or with only one CaaS URL set.
 

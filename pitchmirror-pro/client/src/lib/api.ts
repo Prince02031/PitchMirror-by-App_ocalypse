@@ -6,9 +6,18 @@
 
 const TIMEOUT_MS = 6000;
 
-async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
+interface CallOptions {
+  /** Override the default timeout for slow endpoints such as AI generation. */
+  timeoutMs?: number;
+}
+
+async function call<T>(
+  path: string,
+  init?: RequestInit,
+  options?: CallOptions,
+): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? TIMEOUT_MS);
   try {
     const res = await fetch(path, {
       ...init,
@@ -183,5 +192,50 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ amountBdt }),
     });
+  },
+
+  aiStatus() {
+    return call<{
+      statusCode: string;
+      enabled: boolean;
+      models: string[];
+      scope: string;
+    }>("/api/ai/status");
+  },
+
+  generateInterviewPlan(context: string, difficulty: "standard" | "strict" | "supportive") {
+    return call<
+      ApplinkResponse & {
+        plan?: {
+          mode: string;
+          context: string;
+          difficulty: string;
+          model: string;
+          stages: Array<Record<string, unknown>>;
+        };
+        fallback?: boolean;
+      }
+    >("/api/ai/interview/plan", {
+      method: "POST",
+      body: JSON.stringify({ context, difficulty }),
+    }, { timeoutMs: 90000 });
+  },
+
+  generateIeltsPlan(context: string, band: "6" | "7" | "8") {
+    return call<
+      ApplinkResponse & {
+        plan?: {
+          mode: string;
+          context: string;
+          band: string;
+          model: string;
+          stages: Array<Record<string, unknown>>;
+        };
+        fallback?: boolean;
+      }
+    >("/api/ai/ielts/plan", {
+      method: "POST",
+      body: JSON.stringify({ context, band }),
+    }, { timeoutMs: 90000 });
   },
 };

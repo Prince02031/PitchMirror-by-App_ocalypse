@@ -83,16 +83,14 @@ export const MODE_META: Record<
   job: {
     label: "Job and Behavioral Interview Section",
     short: "Job Interview",
-    blurb:
-      "Master the STAR framework, salary negotiation pressure and case triage with pace and filler tracking.",
+    blurb: "One complete interview, question to report.",
     cue: "Walk the interviewer through a high-impact project using STAR and measurable outcomes.",
     target: 60,
   },
   ielts: {
     label: "IELTS Speaking Section",
     short: "IELTS Speaking",
-    blurb:
-      "Strict preparation then an uninterrupted monologue, with an estimated Band 1.0–9.0 breakdown.",
+    blurb: "One complete speaking test, start to finish.",
     cue: "Describe a piece of technology you find difficult to use, and explain how you feel about it.",
     target: 120,
   },

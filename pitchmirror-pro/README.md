@@ -90,6 +90,7 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
 ## Features
 
 - **Three distinct arenas** — Thesis Viva (committee, 5 questions), Behavioural Interview (3 competencies, STAR, think time), IELTS Speaking (full Part 1 → cue card → Part 3). Different stages, timers, prompts, rubrics and reports — not one shared practice screen.
+- **Two sources for Job and IELTS arenas** — predefined set (default) or free AI-generated questions via OpenRouter with a fallback chain. Fallbacks are refreshed at runtime from OpenRouter's live free-model list, so a retired model ID never breaks the flow. AI questions only; scoring stays local; no chat history saved.
 - **Free AI stack** — browser Web Speech API for the transcript (Chrome/Edge), a deterministic rule engine for scoring, and MediaPipe/WebAudio for delivery. No paid AI API required.
 - **Real on-device analysis** — `getUserMedia` + MediaPipe HolisticLandmarker
   (478 face, 33 pose, 2×21 hand landmarks), 3-second calibration, gaze/posture/gesture
@@ -312,6 +313,8 @@ All variables live in `server/.env`.
 | `SIMULATOR_ENABLED` | no | `true` | Enables judge simulator routes |
 | `DB_PATH` | no | `data/pitchmirror.db` | SQLite file |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | no | — | Reserved; local analysis is used today |
+| `OPENROUTER_API_KEY` | optional | `sk-or-...` | Enables AI-generated job-interview questions |
+| `OPENROUTER_MODELS` | optional | `nvidia/nemotron-3.5-super-vl:free,...` | Ordered free-model fallback chain |
 
 Startup refuses to boot with missing credentials or with only one of the two CaaS URLs.
 
