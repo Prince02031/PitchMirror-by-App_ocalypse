@@ -87,7 +87,7 @@ async function callModel<T>(
   maxTokens: number,
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(`${config.openrouterBaseUrl}/chat/completions`, {
       method: "POST",
@@ -134,14 +134,14 @@ export async function generateStructured<T>(
 ): Promise<{ data: T; model: string }> {
   if (!config.openrouterApiKey) throw new AiUnavailableError([{ model: "-", reason: "No API key" }]);
   const attempts: { model: string; reason: string }[] = [];
-  const deadline = Date.now() + 75000;
+  const deadline = Date.now() + 22000;
   const discovered = await discoverFreeModels().catch((error: unknown) => {
     console.error(
       `[ai] discovery failed: ${error instanceof Error ? error.message : "unknown"}`,
     );
     return [] as string[];
   });
-  const models = [...new Set([...config.openrouterModels, ...discovered])].slice(0, 14);
+  const models = [...new Set([...config.openrouterModels, ...discovered])].slice(0, 6);
   console.log(`[ai] candidate list: ${models.length} models`);
 
   const record = (model: string, reason: string) => {
@@ -149,23 +149,17 @@ export async function generateStructured<T>(
     console.error(`[ai] ${model} failed: ${reason}`);
   };
 
-  for (let pass = 0; pass < 2; pass += 1) {
-    for (const model of models) {
-      if (Date.now() > deadline) {
-        record(model, "Skipped: total deadline reached");
-        throw new AiUnavailableError(attempts);
-      }
-      try {
-        const data = await callModel(model, system, user, schema, maxTokens);
-        console.log(`[ai] plan generated with ${model} (pass ${pass + 1})`);
-        return { data, model };
-      } catch (error) {
-        record(model, error instanceof Error ? error.message.slice(0, 160) : "unknown");
-      }
+  for (const model of models) {
+    if (Date.now() > deadline) {
+      record(model, "Skipped: total deadline reached");
+      throw new AiUnavailableError(attempts);
     }
-    // Free endpoints are often briefly congested; one short second sweep helps.
-    if (Date.now() + 2000 < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const data = await callModel(model, system, user, schema, maxTokens);
+      console.log(`[ai] plan generated with ${model}`);
+      return { data, model };
+    } catch (error) {
+      record(model, error instanceof Error ? error.message.slice(0, 160) : "unknown");
     }
   }
 
