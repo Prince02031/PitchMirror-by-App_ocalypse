@@ -7,14 +7,40 @@ export const sessionsRouter = Router();
 
 const MODES: Mode[] = ["thesis", "job", "ielts", "pitch", "custom"];
 
+function redactLockedAnalysis(analysis: Record<string, unknown>): Record<string, unknown> {
+  return {
+    readinessScore: analysis.readinessScore,
+    headlineStat: analysis.headlineStat,
+    wpm: analysis.wpm,
+    starScore: analysis.starScore,
+    ...(analysis.ieltsBand ? { ieltsBand: analysis.ieltsBand } : {}),
+    engine: analysis.engine ?? "on-device",
+    ...(analysis.arena ? { arena: analysis.arena } : {}),
+    ...(analysis.transcriptSource ? { transcriptSource: analysis.transcriptSource } : {}),
+    ...(analysis.confidence ? { confidence: analysis.confidence } : {}),
+    transcript: "",
+    sayThisInstead: "",
+    timelinePins: [],
+    topFixes: [],
+    followUpQuestions: [],
+  };
+}
+
 function serialiseReport(row: ReportRow, unlocked: boolean): Record<string, unknown> {
   const parsed = JSON.parse(row.report_json) as Record<string, unknown>;
+  const analysis =
+    parsed.analysis && typeof parsed.analysis === "object"
+      ? unlocked
+        ? (parsed.analysis as Record<string, unknown>)
+        : redactLockedAnalysis(parsed.analysis as Record<string, unknown>)
+      : parsed.analysis;
   return {
     ...parsed,
     id: row.id,
     sessionId: row.session_id,
     shareCode: row.share_code,
     unlocked,
+    analysis,
     createdAt: new Date(row.created_at.replace(" ", "T") + "Z").getTime(),
     videoKey: undefined,
   };
@@ -72,7 +98,17 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
     shareCode,
   );
 
-  res.json({ statusCode: "S1000", report });
+  const isUnlocked = subscriptionActive(user);
+  res.json({
+    statusCode: "S1000",
+    report: {
+      ...report,
+      unlocked: isUnlocked,
+      analysis: isUnlocked
+        ? analysis
+        : redactLockedAnalysis(analysis as unknown as Record<string, unknown>),
+    },
+  });
 });
 
 sessionsRouter.get("/reports", withUser, (req, res) => {

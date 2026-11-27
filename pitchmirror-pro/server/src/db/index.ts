@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -6,10 +6,32 @@ import { randomUUID } from "node:crypto";
 const dbPath = process.env.DB_PATH ?? resolve(process.cwd(), "data", "pitchmirror.db");
 mkdirSync(dirname(dbPath), { recursive: true });
 
-export const db = new Database(dbPath);
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-db.pragma("busy_timeout = 5000");
+const rawDb = new DatabaseSync(dbPath);
+rawDb.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+
+interface PreparedStmt {
+  get: (...params: unknown[]) => unknown;
+  all: (...params: unknown[]) => unknown[];
+  run: (...params: unknown[]) => { changes: number | bigint; lastInsertRowid: number | bigint };
+}
+
+function bindParams(params: unknown[]): SQLInputValue[] {
+  return params.map((p) => (p === undefined ? null : p)) as SQLInputValue[];
+}
+
+export const db = {
+  exec(sql: string) {
+    return rawDb.exec(sql);
+  },
+  prepare(sql: string): PreparedStmt {
+    const stmt = rawDb.prepare(sql);
+    return {
+      get: (...params: unknown[]) => stmt.get(...bindParams(params)),
+      all: (...params: unknown[]) => stmt.all(...bindParams(params)),
+      run: (...params: unknown[]) => stmt.run(...bindParams(params)),
+    };
+  },
+};
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -129,6 +151,7 @@ CREATE TABLE IF NOT EXISTS sms_log (
   peer TEXT NOT NULL,
   text TEXT NOT NULL,
   status TEXT NOT NULL,
+  request_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -144,6 +167,12 @@ CREATE TABLE IF NOT EXISTS webhook_dedupe (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `);
+
+try {
+  db.exec("ALTER TABLE sms_log ADD COLUMN request_id TEXT");
+} catch {
+  // Column already exists on fresh or migrated DBs
+}
 
 export interface UserRow {
   id: number;
@@ -245,10 +274,24 @@ export function logSms(
   peer: string,
   text: string,
   status = "delivered",
+  requestId: string | null = null,
 ): void {
   db.prepare(
-    "INSERT INTO sms_log (user_id, direction, peer, text, status) VALUES (?, ?, ?, ?, ?)",
-  ).run(userId, direction, peer, text, status);
+    "INSERT INTO sms_log (user_id, direction, peer, text, status, request_id) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(userId, direction, peer, text, status, requestId);
+}
+
+export function updateSmsStatusByRequestId(requestId: string, dlrStatus: string): boolean {
+  const mapped =
+    dlrStatus === "DELIVERED"
+      ? "delivered"
+      : dlrStatus === "ACCEPTED"
+        ? "sent"
+        : "failed";
+  const result = db
+    .prepare("UPDATE sms_log SET status = ? WHERE request_id = ?")
+    .run(mapped, requestId);
+  return Number(result.changes) > 0;
 }
 
 export function getReportByShareCode(code: string): ReportRow | undefined {
@@ -261,7 +304,7 @@ export function isDuplicateWebhook(key: string): boolean {
   const result = db
     .prepare("INSERT OR IGNORE INTO webhook_dedupe (key) VALUES (?)")
     .run(key);
-  return result.changes === 0;
+  return Number(result.changes) === 0;
 }
 
 export function randomId(prefix = ""): string {

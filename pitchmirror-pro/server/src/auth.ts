@@ -31,7 +31,7 @@ function readToken(req: Request): string | null {
   return null;
 }
 
-export function withUser(req: Request, _res: Response, next: NextFunction): void {
+export function withUser(req: Request, res: Response, next: NextFunction): void {
   let user: UserRow | undefined;
   const token = readToken(req);
   if (token) {
@@ -39,8 +39,15 @@ export function withUser(req: Request, _res: Response, next: NextFunction): void
       const payload = jwt.verify(token, config.jwtSecret) as { uid?: number };
       if (payload.uid) user = userById(payload.uid);
     } catch {
-      /* expired or invalid -> demo fallback */
+      /* expired or invalid */
     }
+  }
+  if (!user && config.mode === "live") {
+    res.status(401).json({
+      statusCode: "E1313",
+      statusDetail: "Authentication required. Verify your Banglalink number first.",
+    });
+    return;
   }
   // Re-read the demo row so subscription/profile changes are never served stale.
   const fallback = userById(demoUser.id) ?? demoUser;

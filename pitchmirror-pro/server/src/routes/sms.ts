@@ -28,21 +28,26 @@ smsRouter.post("/send", withUser, async (req, res) => {
   if (config.mode === "live") {
     try {
       const response = await applink.sendSms(destinations, message);
+      const requestId = typeof response.requestId === "string" ? response.requestId : null;
+      logSms(user.id, "out", destinations[0], message, "sent", requestId);
+      logWebhook("sms", "out", { destinations, requestId, statusCode: response.statusCode }, String(response.statusCode ?? "S1000"));
       res.json(response);
       return;
     } catch (error) {
       const code = error instanceof Error && "statusCode" in error ? String(error.statusCode) : "E1601";
+      logWebhook("sms", "out", { destinations, error: code }, code);
       res.json({ statusCode: code, statusDetail: "SMS send failed." });
       return;
     }
   }
 
-  logSms(user.id, "out", destinations[0], message, "sent");
-  logWebhook("sms", "out", { destinations, message: "***" }, "S1000");
+  const localReqId = `local-${Date.now()}`;
+  logSms(user.id, "out", destinations[0], message, "sent", localReqId);
+  logWebhook("sms", "out", { destinations, requestId: localReqId, message: "***" }, "S1000");
   res.json({
     statusCode: "S1000",
     statusDetail: "Success",
-    requestId: `local-${Date.now()}`,
+    requestId: localReqId,
     destinationResponses: destinations.map((address) => ({
       address,
       statusCode: "S1000",
@@ -64,7 +69,26 @@ smsRouter.post("/cheat-sheet", withUser, async (req, res) => {
   }
   const report = JSON.parse(row.report_json) as { analysis?: { topFixes?: string[] } };
   const fixes = report.analysis?.topFixes ?? [];
-  const message = `[PitchMirror SMS] ${fixes.slice(0, 2).join(" ")}`.slice(0, 300);
-  logSms(user.id, "out", user.msisdn, message, "sent");
-  res.json({ statusCode: "S1000", statusDetail: "Success", message });
+  const message = `[PitchMirror SMS] ${fixes.slice(0, 2).join(" ") || "Hold steady lens gaze and pace 135-155 WPM."}`.slice(0, 300);
+
+  if (config.mode === "live") {
+    try {
+      const response = await applink.sendSms([user.msisdn], message);
+      const requestId = typeof response.requestId === "string" ? response.requestId : null;
+      logSms(user.id, "out", user.msisdn, message, "sent", requestId);
+      logWebhook("sms", "out", { kind: "cheat-sheet", reportId, requestId, subscriberId: user.msisdn }, String(response.statusCode ?? "S1000"));
+      res.json({ statusCode: "S1000", statusDetail: "Success", requestId, message });
+      return;
+    } catch (error) {
+      const code = error instanceof Error && "statusCode" in error ? String(error.statusCode) : "E1601";
+      logWebhook("sms", "out", { kind: "cheat-sheet", reportId, subscriberId: user.msisdn, error: code }, code);
+      res.json({ statusCode: code, statusDetail: "Cheat-sheet SMS send failed." });
+      return;
+    }
+  }
+
+  const localReqId = `local-cs-${Date.now()}`;
+  logSms(user.id, "out", user.msisdn, message, "sent", localReqId);
+  logWebhook("sms", "out", { kind: "cheat-sheet", reportId, requestId: localReqId, subscriberId: user.msisdn }, "S1000");
+  res.json({ statusCode: "S1000", statusDetail: "Success", requestId: localReqId, message });
 });
