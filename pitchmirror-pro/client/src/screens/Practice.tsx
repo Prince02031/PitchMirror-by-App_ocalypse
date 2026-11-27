@@ -15,7 +15,7 @@ import {
   Video,
   Waves,
 } from "lucide-react";
-import { Chip, Toast } from "../components/ui";
+import { Chip, Modal, Toast } from "../components/ui";
 import { MODE_META, bdt, clamp, cn, fmtClock, uid } from "../lib/format";
 import { api } from "../lib/api";
 import { buildAnalysis } from "../lib/analysis";
@@ -38,16 +38,18 @@ export function PracticeScreen() {
   const meta = MODE_META[mode];
   const duration = mode === "ielts" ? 120 : 60;
 
-  const [prompt] = useState(draftPrompt || meta.cue);
+  const [prompt, setPrompt] = useState(draftPrompt || meta.cue);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [promptDraft, setPromptDraft] = useState(prompt);
   const [stage, setStage] = useState<Stage>("idle");
   const [remaining, setRemaining] = useState(duration);
   const [cameraState, setCameraState] = useState<"off" | "starting" | "on" | "denied">("off");
   const [visionState, setVisionState] = useState<"loading" | "on" | "off">("off");
   const [paused, setPaused] = useState(false);
-  const [live, setLive] = useState<LiveMetrics>({ eyeContact: 82, posture: 90, gestures: 0, fidget: 8 });
+  const [live, setLive] = useState<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
   const [wpm, setWpm] = useState(0);
   const [fillers, setFillers] = useState(0);
-  const [audioLevel, setAudioLevel] = useState(7);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -65,7 +67,7 @@ export function PracticeScreen() {
   const pauseStartRef = useRef(0);
   const pausesRef = useRef<{ sec: number; len: number }[]>([]);
   const pinsRef = useRef<TimelinePin[]>([]);
-  const liveRef = useRef<LiveMetrics>({ eyeContact: 82, posture: 90, gestures: 0, fidget: 8 });
+  const liveRef = useRef<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
   const wpmRef = useRef(0);
   const stageRef = useRef<Stage>("idle");
   const finishRef = useRef<() => void>(() => undefined);
@@ -254,9 +256,10 @@ export function PracticeScreen() {
       })),
     ].filter((pin, index, all) => all.findIndex((p) => p.sec === pin.sec && p.type === pin.type) === index);
 
+    const visionOn = visionState === "on";
     const metrics: VisionMetrics = {
-      eyeContact: liveRef.current.eyeContact,
-      posture: liveRef.current.posture,
+      eyeContact: visionOn ? liveRef.current.eyeContact : 72,
+      posture: visionOn ? liveRef.current.posture : 84,
       gestures: liveRef.current.gestures,
       fidget: liveRef.current.fidget,
       wpm: wpmRef.current || 130,
@@ -264,6 +267,7 @@ export function PracticeScreen() {
       durationSec: Math.round(elapsed),
       speechRatio,
       pauses,
+      visionAvailable: visionOn,
     };
 
     const analysis = buildAnalysis(mode, prompt, metrics, pins);
@@ -340,12 +344,14 @@ export function PracticeScreen() {
     setStage("idle");
     setRemaining(duration);
     setPaused(false);
-    setLive({ eyeContact: 82, posture: 90, gestures: 0, fidget: 8 });
-    liveRef.current = { eyeContact: 82, posture: 90, gestures: 0, fidget: 8 };
+    setLive({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
+    liveRef.current = { eyeContact: 0, posture: 0, gestures: 0, fidget: 0 };
     setWpm(0);
     setFillers(0);
-    setCameraState(streamRef.current ? "on" : "off");
-    void enableCamera();
+    setAudioLevel(0);
+    if (cameraState !== "on") {
+      void enableCamera();
+    }
   };
 
   const running = stage === "recording";
@@ -354,36 +360,13 @@ export function PracticeScreen() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl bg-white/70 p-3 shadow-sm backdrop-blur-xl lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={stage === "idle" ? "neutral" : "primary"}>
-            {stage === "idle" ? "Ready" : stage === "calibrating" ? "Calibrating" : stage === "recording" ? "Recording" : "Finishing"}
-          </Chip>
-          <Chip>{meta.label}</Chip>
-          <Chip>
-            <Timer size={13} /> {fmtClock(duration)} target
-          </Chip>
-          <Chip tone={visionState === "on" ? "good" : "neutral"}>
-            <Activity size={13} /> Vision {visionState}
-          </Chip>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-          <span className="flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1 text-accent">
-            <ShieldCheck size={13} /> On-device · no video upload
-          </span>
-          <span className="metric rounded-full bg-surface-3 px-3 py-1">
-            {cameraState === "on" ? "camera live" : cameraState}
-          </span>
-        </div>
-      </div>
-
       {error ? (
         <div className="rounded-xl bg-danger-soft px-4 py-2.5 text-[13px] font-semibold text-danger">
           {error}
         </div>
       ) : null}
 
-      <div className="relative aspect-video overflow-hidden rounded-[26px] bg-gradient-to-br from-surface-4 via-surface-3 to-surface-2 shadow-xl">
+      <div className="relative h-[clamp(340px,50vh,560px)] overflow-hidden rounded-[26px] bg-gradient-to-br from-surface-4 via-surface-3 to-surface-2 shadow-xl">
         <video
           ref={videoRef}
           muted
@@ -473,11 +456,10 @@ export function PracticeScreen() {
             </svg>
             <div>
               <div className="metric text-[20px] font-semibold text-ink">{fmtClock(remaining)}</div>
-              <p className="metric text-[10px] uppercase tracking-wider text-soft">time left</p>
+              <p className="metric text-[10px] uppercase tracking-wider text-soft">
+                {paused ? "paused" : running ? "recording" : "time left"}
+              </p>
             </div>
-          </div>
-          <div className="metric rounded-xl bg-white/85 px-3 py-1.5 text-sm font-semibold text-ink shadow">
-            {paused ? "PAUSED" : running ? "LIVE" : fmtClock(duration)}
           </div>
         </div>
 
@@ -486,7 +468,10 @@ export function PracticeScreen() {
             <Gauge size={15} className="text-accent" />
             <div>
               <p className="text-[11px] font-semibold text-ink">
-                Eye contact <span className="metric text-accent">{live.eyeContact}%</span>
+                Eye contact{" "}
+                <span className="metric text-accent">
+                  {stage === "recording" || visionState === "on" ? `${live.eyeContact}%` : "—"}
+                </span>
               </p>
               <p className="text-[10px] text-soft">Lens alignment</p>
             </div>
@@ -495,7 +480,10 @@ export function PracticeScreen() {
             <Activity size={15} className="text-primary" />
             <div>
               <p className="text-[11px] font-semibold text-ink">
-                Posture <span className="metric text-primary">{live.posture}%</span>
+                Posture{" "}
+                <span className="metric text-primary">
+                  {stage === "recording" || visionState === "on" ? `${live.posture}%` : "—"}
+                </span>
               </p>
               <p className="text-[10px] text-soft">Upright &amp; centred</p>
             </div>
@@ -504,7 +492,9 @@ export function PracticeScreen() {
             <Waves size={15} className="text-accent" />
             <div>
               <p className="text-[11px] font-semibold text-ink">Gestures</p>
-              <p className="text-[10px] text-soft">{live.gestures} open detected</p>
+              <p className="text-[10px] text-soft">
+                {visionState === "on" ? `${live.gestures} open detected` : "waiting for vision"}
+              </p>
             </div>
           </div>
         </div>
@@ -594,7 +584,10 @@ export function PracticeScreen() {
               <RefreshCcw size={15} /> Recalibrate
             </button>
             <button
-              onClick={() => setToast("Prompt editor lives on the landing screen.")}
+              onClick={() => {
+                setPromptDraft(prompt);
+                setPromptOpen(true);
+              }}
               className="btn-ghost hidden px-4 py-2 text-[13px] sm:flex"
             >
               <Video size={15} /> Change prompt
@@ -632,6 +625,39 @@ export function PracticeScreen() {
           </span>
         </div>
       </div>
+
+      <Modal
+        open={promptOpen}
+        onClose={() => setPromptOpen(false)}
+        title="Edit this run's prompt"
+        badge={<Chip tone="primary">{meta.short}</Chip>}
+      >
+        <textarea
+          value={promptDraft}
+          onChange={(event) => setPromptDraft(event.target.value)}
+          rows={4}
+          className="input resize-none"
+          placeholder="Paste a question, thesis abstract or job description…"
+        />
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <button onClick={() => setPromptOpen(false)} className="btn-ghost px-4 py-2 text-[13px]">
+            Cancel
+          </button>
+          <button
+            onClick={() => {
+              const next = promptDraft.trim();
+              if (!next) return;
+              setPrompt(next);
+              setDraftPrompt(next);
+              setPromptOpen(false);
+              setToast("Prompt updated for this run.");
+            }}
+            className="btn-primary px-5 py-2 text-[13px]"
+          >
+            Save prompt
+          </button>
+        </div>
+      </Modal>
 
       <Toast message={toast} />
     </div>

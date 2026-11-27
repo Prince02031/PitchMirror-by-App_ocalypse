@@ -383,8 +383,9 @@ export function ReportScreen() {
 
           <div className="rounded-xl bg-surface-2/60 p-3 text-[13px] leading-relaxed text-ink">
             <span className="font-semibold text-accent">Diagnostic note:</span> {analysis.headlineStat}.
-            Eye contact averaged {metrics.eyeContact}% and posture {metrics.posture}%, measured entirely
-            on-device.
+            {metrics.visionAvailable === false
+              ? " The camera was off, so gaze and posture are estimates for this run."
+              : ` Eye contact averaged ${metrics.eyeContact}% and posture ${metrics.posture}%, measured entirely on-device.`}
           </div>
         </Card>
 

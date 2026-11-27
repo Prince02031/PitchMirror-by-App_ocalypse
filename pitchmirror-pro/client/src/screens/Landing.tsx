@@ -207,13 +207,18 @@ export function LandingScreen() {
           title="Architected for high-stakes oral exams"
           desc="Each mode loads its own rubric, expected pacing band and follow-up style."
           right={
-            <Chip>
+            <button
+              onClick={() =>
+                document.getElementById("custom-rubric")?.scrollIntoView({ behavior: "smooth" })
+              }
+              className="chip bg-surface-3 text-muted transition hover:bg-surface-4 hover:text-ink"
+            >
               <Focus size={13} className="text-primary" /> Customizable rubrics
-            </Chip>
+            </button>
           }
         />
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {ORDER.map((key) => {
             const meta = MODE_META[key];
             const Icon = ICONS[key];
@@ -224,10 +229,11 @@ export function LandingScreen() {
                 onClick={() => {
                   setMode(key);
                   setCustom("");
-                  setDraftPrompt("");
+                  setDraftPrompt(meta.cue);
+                  navigate("/practice");
                 }}
                 className={cn(
-                  "group relative overflow-hidden rounded-2xl p-5 text-left transition-all duration-300",
+                  "group relative flex h-full flex-col overflow-hidden rounded-2xl p-5 text-left transition-all duration-300",
                   "bg-white/75 backdrop-blur-xl",
                   activeCard
                     ? "ring-2 ring-primary shadow-[0_18px_44px_-16px_rgba(163,57,0,0.35)]"
@@ -249,10 +255,10 @@ export function LandingScreen() {
                   </span>
                 </div>
                 <h3 className="mt-4 font-serif text-[22px] leading-tight text-ink">{meta.label}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted">{meta.blurb}</p>
+                <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted">{meta.blurb}</p>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line/30 pt-3">
                   <span className="flex items-center gap-1 text-[13px] font-semibold text-primary">
-                    Load rubric <ArrowRight size={15} />
+                    Load rubric &amp; practice <ArrowRight size={15} />
                   </span>
                   <span className="metric text-[11px] text-soft">{PERSONAS[key]}</span>
                 </div>
@@ -262,7 +268,7 @@ export function LandingScreen() {
         </div>
       </section>
 
-      <section>
+      <section id="custom-rubric">
         <Card>
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
