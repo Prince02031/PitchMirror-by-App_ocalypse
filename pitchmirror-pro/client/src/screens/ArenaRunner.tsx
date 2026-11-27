@@ -8,6 +8,8 @@ import {
   CameraOff,
   Check,
   CircleStop,
+  Eye,
+  EyeOff,
   Gauge,
   GraduationCap,
   Loader2,
@@ -119,21 +121,29 @@ export function ArenaRunner({ arena }: Props) {
   const [speechOn, setSpeechOn] = useState(false);
   const [cameraState, setCameraState] = useState<"off" | "starting" | "on" | "denied" | "audio">("off");
   const [visionState, setVisionState] = useState<"loading" | "on" | "off">("off");
+  const [overlayOn, setOverlayOn] = useState(false);
   const [live, setLive] = useState<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
   const [wpm, setWpm] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<RecorderHandle | null>(null);
   const visionRef = useRef<VisionHandle | null>(null);
+  const visionPromiseRef = useRef<Promise<VisionHandle | null> | null>(null);
+  const visionTokenRef = useRef(0);
   const speechRef = useRef<SpeechHandle | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioTimerRef = useRef<number | null>(null);
   const stageStartRef = useRef(0);
   const pausedMsRef = useRef(0);
+  const totalPausedMsRef = useRef(0);
   const pausedAtRef = useRef(0);
+  const pausedRef = useRef(false);
   const overallStartRef = useRef(0);
+  const responseMsRef = useRef(0);
   const speechMsRef = useRef(0);
   const pauseStartRef = useRef(0);
   const pausesRef = useRef<{ sec: number; len: number }[]>([]);
@@ -166,16 +176,78 @@ export function ArenaRunner({ arena }: Props) {
   const starLive = starSnapshot(transcript);
 
   const cleanupMedia = useCallback(() => {
+    visionTokenRef.current += 1;
+    visionPromiseRef.current = null;
     if (audioTimerRef.current) window.clearInterval(audioTimerRef.current);
     audioTimerRef.current = null;
     visionRef.current?.stop();
     visionRef.current = null;
     speechRef.current?.stop();
     speechRef.current = null;
+    if (recorderRef.current) {
+      void recorderRef.current.stop().catch(() => undefined);
+      recorderRef.current = null;
+    }
     if (audioCtxRef.current) {
       void audioCtxRef.current.close();
       audioCtxRef.current = null;
     }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  }, []);
+
+  const toggleOverlay = () => {
+    setOverlayOn((prev) => {
+      const next = !prev;
+      overlayRef.current = next;
+      return next;
+    });
+  };
+
+  const ensureVision = useCallback((startedAt: number) => {
+    if (visionRef.current) {
+      visionRef.current.resetSession(startedAt);
+      setVisionState("on");
+      return;
+    }
+    if (visionPromiseRef.current) {
+      const token = visionTokenRef.current;
+      void visionPromiseRef.current.then((handle) => {
+        if (token !== visionTokenRef.current) return;
+        handle?.resetSession(startedAt);
+      });
+      return;
+    }
+    const token = ++visionTokenRef.current;
+    setVisionState("loading");
+    const promise = startVision(
+      () => videoRef.current,
+      startedAt,
+      (next) => {
+        liveRef.current = { ...next };
+        setLive(next);
+      },
+      (pin) => pinsRef.current.push(pin),
+      {
+        getCanvas: () => canvasRef.current,
+        isOverlayEnabled: () => overlayRef.current,
+        isScoringActive: () => currentStageRef.current?.kind === "response" && !pausedRef.current,
+        isPaused: () => pausedRef.current,
+        getPausedMs: () => totalPausedMsRef.current,
+      },
+    ).then((handle) => {
+      if (token !== visionTokenRef.current) {
+        handle?.stop();
+        return null;
+      }
+      visionRef.current = handle;
+      visionPromiseRef.current = null;
+      setVisionState(handle ? "on" : "off");
+      return handle;
+    });
+    visionPromiseRef.current = promise;
   }, []);
 
   useEffect(() => () => cleanupMedia(), [cleanupMedia]);
@@ -240,6 +312,7 @@ export function ArenaRunner({ arena }: Props) {
         await videoRef.current.play().catch(() => undefined);
       }
       setCameraState("on");
+      ensureVision(Date.now());
     } catch (caught) {
       setCameraState("denied");
       setError(mediaErrorMessage(caught));
@@ -281,16 +354,27 @@ export function ArenaRunner({ arena }: Props) {
           sum += value * value;
         }
         const rms = Math.sqrt(sum / data.length);
+        setAudioLevel(clamp(Math.round(rms * 900), 4, 100));
+
+        // Do not penalise silence or advance speech metrics during prep stages or while paused.
+        if (pausedRef.current || currentStageRef.current?.kind !== "response") {
+          pauseStartRef.current = 0;
+          return;
+        }
+
         const speaking = rms > 0.018;
         const now = Date.now();
-        const elapsed = (now - overallStartRef.current) / 1000;
+        responseMsRef.current += 120;
         if (speaking) {
           speechMsRef.current += 120;
           if (pauseStartRef.current > 0) {
             const len = (now - pauseStartRef.current) / 1000;
             if (len >= 1.2) {
               pausesRef.current.push({
-                sec: Math.max(1, Math.round((pauseStartRef.current - overallStartRef.current) / 1000)),
+                sec: Math.max(
+                  1,
+                  Math.round((pauseStartRef.current - overallStartRef.current - totalPausedMsRef.current) / 1000),
+                ),
                 len,
               });
             }
@@ -300,10 +384,9 @@ export function ArenaRunner({ arena }: Props) {
           pauseStartRef.current = now;
         }
         const speechSec = speechMsRef.current / 1000;
-        const minutes = Math.max(0.2, elapsed / 60);
+        const minutes = Math.max(0.2, responseMsRef.current / 60000);
         const estimate = clamp(Math.round((speechSec * 2.5) / minutes), 0, 240);
         if (estimate > 0) wpmRef.current = estimate;
-        setAudioLevel(clamp(Math.round(rms * 900), 4, 100));
         setWpm(wpmRef.current);
       }, 120);
     } catch {
@@ -335,6 +418,8 @@ export function ArenaRunner({ arena }: Props) {
     setPhase(next.kind);
     setRemaining(next.durationSec);
     setPaused(false);
+    pausedRef.current = false;
+    pauseStartRef.current = 0;
     stageStartRef.current = Date.now();
     pausedMsRef.current = 0;
     if (next.notes) setNotes("");
@@ -350,13 +435,22 @@ export function ArenaRunner({ arena }: Props) {
     speech?.stop();
     speechRef.current = null;
 
-    const elapsed = clamp((Date.now() - overallStartRef.current) / 1000, 1, 900);
-    const speechRatio = clamp(speechMsRef.current / 1000 / elapsed, 0, 1);
+    const activeElapsed = clamp(
+      responseMsRef.current > 0
+        ? responseMsRef.current / 1000
+        : (Date.now() - overallStartRef.current - totalPausedMsRef.current) / 1000,
+      1,
+      900,
+    );
+    const speechRatio = clamp(speechMsRef.current / 1000 / activeElapsed, 0, 1);
     const pauses = pausesRef.current.slice();
-    if (pauseStartRef.current > 0) {
+    if (pauseStartRef.current > 0 && currentStageRef.current?.kind === "response" && !pausedRef.current) {
       const len = (Date.now() - pauseStartRef.current) / 1000;
       if (len >= 1.2) {
-        pauses.push({ sec: Math.round((pauseStartRef.current - overallStartRef.current) / 1000), len });
+        pauses.push({
+          sec: Math.max(1, Math.round((pauseStartRef.current - overallStartRef.current - totalPausedMsRef.current) / 1000)),
+          len,
+        });
       }
     }
     const pins = [
@@ -368,15 +462,21 @@ export function ArenaRunner({ arena }: Props) {
       })),
     ].filter((pin, index, all) => all.findIndex((p) => p.sec === pin.sec && p.type === pin.type) === index);
 
-    const visionOn = visionState === "on";
+    const visionOn = visionState === "on" || Boolean(visionRef.current);
+    const visionSummary = visionRef.current?.getSummary() ?? liveRef.current;
+    const recordingDurationSec = Math.max(
+      Math.round(activeElapsed),
+      Math.round((Date.now() - overallStartRef.current - totalPausedMsRef.current) / 1000),
+    );
     const metrics: VisionMetrics = {
-      eyeContact: visionOn ? liveRef.current.eyeContact : 70,
-      posture: visionOn ? liveRef.current.posture : 82,
-      gestures: liveRef.current.gestures,
-      fidget: liveRef.current.fidget,
+      eyeContact: visionOn ? visionSummary.eyeContact : 70,
+      posture: visionOn ? visionSummary.posture : 82,
+      gestures: visionSummary.gestures,
+      fidget: visionSummary.fidget,
       wpm: wpmRef.current,
       fillers: clamp(Math.round(pauses.length * 1.3), 0, 12),
-      durationSec: Math.round(elapsed),
+      durationSec: Math.round(activeElapsed),
+      recordingDurationSec,
       speechRatio,
       pauses,
       visionAvailable: visionOn,
@@ -392,6 +492,9 @@ export function ArenaRunner({ arena }: Props) {
       stages: capturesRef.current,
       notes,
     });
+    if (analysis.transcriptSource === "browser" && typeof analysis.fillerCount === "number") {
+      metrics.fillers = analysis.fillerCount;
+    }
 
     const localId = uid("r-");
     let videoKey: string | undefined;
@@ -466,6 +569,9 @@ export function ArenaRunner({ arena }: Props) {
     setTranscript("");
     pausesRef.current = [];
     pinsRef.current = [];
+    responseMsRef.current = 0;
+    totalPausedMsRef.current = 0;
+    pausedRef.current = false;
     speechMsRef.current = 0;
     pauseStartRef.current = 0;
     wpmRef.current = 0;
@@ -494,19 +600,7 @@ export function ArenaRunner({ arena }: Props) {
       }
       startAudioMeter(stream);
       if (hasVideo) {
-        setVisionState("loading");
-        void startVision(
-          videoRef.current!,
-          overallStartRef.current,
-          (next) => {
-            liveRef.current = { ...next };
-            setLive(next);
-          },
-          (pin) => pinsRef.current.push(pin),
-        ).then((handle) => {
-          visionRef.current = handle;
-          setVisionState(handle ? "on" : "off");
-        });
+        ensureVision(overallStartRef.current);
       } else {
         setVisionState("off");
       }
@@ -531,11 +625,17 @@ export function ArenaRunner({ arena }: Props) {
   const togglePause = () => {
     if (!running) return;
     if (paused) {
-      pausedMsRef.current += Date.now() - pausedAtRef.current;
+      const delta = Date.now() - pausedAtRef.current;
+      pausedMsRef.current += delta;
+      totalPausedMsRef.current += delta;
+      pausedRef.current = false;
+      pauseStartRef.current = 0;
       recorderRef.current?.resume();
       setPaused(false);
     } else {
       pausedAtRef.current = Date.now();
+      pausedRef.current = true;
+      pauseStartRef.current = 0;
       recorderRef.current?.pause();
       setPaused(true);
     }
@@ -735,7 +835,7 @@ export function ArenaRunner({ arena }: Props) {
           </div>
 
           {cameraState === "on" ? (
-            <div className="mt-4 overflow-hidden rounded-2xl bg-ink shadow-inner">
+            <div className="relative mt-4 overflow-hidden rounded-2xl bg-ink shadow-inner">
               <video
                 ref={videoRef}
                 autoPlay
@@ -743,6 +843,30 @@ export function ArenaRunner({ arena }: Props) {
                 playsInline
                 className="aspect-video w-full object-cover"
               />
+              <canvas
+                ref={canvasRef}
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              />
+              <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                {visionState === "on" ? (
+                  <span className="metric rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-semibold text-ink">
+                    Gaze {live.eyeContact}% · Posture {live.posture}%
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={toggleOverlay}
+                  className={cn(
+                    "flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm transition",
+                    overlayOn
+                      ? "bg-accent text-white"
+                      : "bg-white/85 text-ink hover:bg-white",
+                  )}
+                >
+                  {overlayOn ? <Eye size={12} /> : <EyeOff size={12} />}
+                  {overlayOn ? "Overlay on" : "Overlay off"}
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -981,6 +1105,13 @@ export function ArenaRunner({ arena }: Props) {
               autoPlay
               className={cn("h-full w-full object-cover", cameraState === "on" ? "opacity-100" : "opacity-0")}
             />
+            <canvas
+              ref={canvasRef}
+              className={cn(
+                "pointer-events-none absolute inset-0 h-full w-full",
+                cameraState === "on" ? "opacity-100" : "opacity-0",
+              )}
+            />
             {cameraState !== "on" ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <Camera size={24} className="text-primary" />
@@ -988,13 +1119,31 @@ export function ArenaRunner({ arena }: Props) {
                 <p className="text-[11px] text-muted">Delivery metrics still run from the mic.</p>
               </div>
             ) : null}
-            <div className="absolute inset-x-0 top-0 flex items-center justify-between p-2">
+            <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-2">
               <span className="metric rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-semibold text-ink">
                 {definition.short}
               </span>
-              <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-accent">
-                local video
-              </span>
+              <div className="flex items-center gap-1.5">
+                {cameraState === "on" ? (
+                  <button
+                    type="button"
+                    onClick={toggleOverlay}
+                    className={cn(
+                      "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm transition",
+                      overlayOn
+                        ? "bg-accent text-white"
+                        : "bg-white/85 text-ink hover:bg-white",
+                    )}
+                    title="Toggle MediaPipe landmark & posture overlay"
+                  >
+                    {overlayOn ? <Eye size={11} /> : <EyeOff size={11} />}
+                    {overlayOn ? "Overlay on" : "Overlay off"}
+                  </button>
+                ) : null}
+                <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-accent">
+                  local video
+                </span>
+              </div>
             </div>
           </div>
 

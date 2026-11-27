@@ -5,6 +5,8 @@ import {
   CameraOff,
   CheckCircle2,
   CircleStop,
+  Eye,
+  EyeOff,
   Gauge,
   Loader2,
   Pause,
@@ -45,6 +47,7 @@ export function PracticeScreen() {
   const [remaining, setRemaining] = useState(duration);
   const [cameraState, setCameraState] = useState<"off" | "starting" | "on" | "denied">("off");
   const [visionState, setVisionState] = useState<"loading" | "on" | "off">("off");
+  const [overlayOn, setOverlayOn] = useState(false);
   const [paused, setPaused] = useState(false);
   const [live, setLive] = useState<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
   const [wpm, setWpm] = useState(0);
@@ -54,6 +57,9 @@ export function PracticeScreen() {
   const [toast, setToast] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef(false);
+  const pausedRef = useRef(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<RecorderHandle | null>(null);
   const visionRef = useRef<VisionHandle | null>(null);
@@ -186,12 +192,24 @@ export function PracticeScreen() {
       recorderRef.current = recorder;
       startAudioMeter(stream);
       setVisionState("loading");
-      void startVision(videoRef.current!, startedAtRef.current, (m) => {
-        liveRef.current = { ...m };
-        setLive(m);
-      }, (pin) => {
-        pinsRef.current.push(pin);
-      }).then((handle) => {
+      void startVision(
+        () => videoRef.current,
+        startedAtRef.current,
+        (m) => {
+          liveRef.current = { ...m };
+          setLive(m);
+        },
+        (pin) => {
+          pinsRef.current.push(pin);
+        },
+        {
+          getCanvas: () => canvasRef.current,
+          isOverlayEnabled: () => overlayRef.current,
+          isScoringActive: () => stageRef.current === "recording" && !pausedRef.current,
+          isPaused: () => pausedRef.current,
+          getPausedMs: () => pausedMsRef.current,
+        },
+      ).then((handle) => {
         visionRef.current = handle;
         setVisionState(handle ? "on" : "off");
       });
@@ -213,6 +231,7 @@ export function PracticeScreen() {
   const startRun = () => {
     setError(null);
     setPaused(false);
+    pausedRef.current = false;
     setRemaining(duration);
     stageRef.current = "calibrating";
     setStage("calibrating");
@@ -256,12 +275,13 @@ export function PracticeScreen() {
       })),
     ].filter((pin, index, all) => all.findIndex((p) => p.sec === pin.sec && p.type === pin.type) === index);
 
-    const visionOn = visionState === "on";
+    const visionOn = visionState === "on" || Boolean(visionRef.current);
+    const visionSummary = visionRef.current?.getSummary() ?? liveRef.current;
     const metrics: VisionMetrics = {
-      eyeContact: visionOn ? liveRef.current.eyeContact : 72,
-      posture: visionOn ? liveRef.current.posture : 84,
-      gestures: liveRef.current.gestures,
-      fidget: liveRef.current.fidget,
+      eyeContact: visionOn ? visionSummary.eyeContact : 72,
+      posture: visionOn ? visionSummary.posture : 84,
+      gestures: visionSummary.gestures,
+      fidget: visionSummary.fidget,
       wpm: wpmRef.current || 130,
       fillers: clamp(Math.round(pauses.length * 1.3), 0, 9),
       durationSec: Math.round(elapsed),
@@ -329,13 +349,23 @@ export function PracticeScreen() {
     if (stage !== "recording") return;
     if (paused) {
       pausedMsRef.current += Date.now() - pausedAtRef.current;
+      pausedRef.current = false;
       recorderRef.current?.resume();
       setPaused(false);
     } else {
       pausedAtRef.current = Date.now();
+      pausedRef.current = true;
       recorderRef.current?.pause();
       setPaused(true);
     }
+  };
+
+  const toggleOverlay = () => {
+    setOverlayOn((prev) => {
+      const next = !prev;
+      overlayRef.current = next;
+      return next;
+    });
   };
 
   const reset = () => {
@@ -344,6 +374,7 @@ export function PracticeScreen() {
     setStage("idle");
     setRemaining(duration);
     setPaused(false);
+    pausedRef.current = false;
     setLive({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
     liveRef.current = { eyeContact: 0, posture: 0, gestures: 0, fidget: 0 };
     setWpm(0);
@@ -373,6 +404,13 @@ export function PracticeScreen() {
           playsInline
           className={cn(
             "absolute inset-0 h-full w-full object-cover",
+            cameraState === "on" ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <canvas
+          ref={canvasRef}
+          className={cn(
+            "pointer-events-none absolute inset-0 h-full w-full",
             cameraState === "on" ? "opacity-100" : "opacity-0",
           )}
         />
@@ -505,11 +543,28 @@ export function PracticeScreen() {
             <span className="font-semibold text-ink">Local IndexedDB</span>
             <span className="text-soft">zero cloud video</span>
           </div>
-          {running ? (
-            <span className="flex items-center gap-2 rounded-full bg-primary px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> recording
-            </span>
-          ) : null}
+          <div className="flex items-center gap-2">
+            {cameraState === "on" ? (
+              <button
+                type="button"
+                onClick={toggleOverlay}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold shadow-sm transition",
+                  overlayOn
+                    ? "bg-accent text-white"
+                    : "glass text-ink hover:bg-white",
+                )}
+              >
+                {overlayOn ? <Eye size={13} /> : <EyeOff size={13} />}
+                {overlayOn ? "Overlay on" : "Overlay off"}
+              </button>
+            ) : null}
+            {running ? (
+              <span className="flex items-center gap-2 rounded-full bg-primary px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> recording
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
 

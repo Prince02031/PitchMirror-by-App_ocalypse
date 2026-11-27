@@ -2,7 +2,7 @@ export type Mode = "thesis" | "job" | "ielts" | "pitch" | "custom";
 
 export interface TimelinePin {
   sec: number;
-  type: "gaze" | "pause" | "gesture" | "filler";
+  type: "gaze" | "pause" | "gesture" | "filler" | "posture";
   label: string;
   good?: boolean;
 }
@@ -15,6 +15,7 @@ export interface VisionMetrics {
   wpm: number;
   fillers: number;
   durationSec: number;
+  recordingDurationSec?: number;
   speechRatio: number;
   pauses: { sec: number; len: number }[];
   visionAvailable?: boolean;

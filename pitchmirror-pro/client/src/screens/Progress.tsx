@@ -238,7 +238,9 @@ export function ProgressScreen() {
             <div className="rounded-lg bg-surface-2/70 p-3">
               <p className="text-[11px] text-muted">Overall velocity</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-primary">+{velocity}</span>
+                <span className="metric text-2xl font-semibold text-primary">
+                  {velocity >= 0 ? `+${velocity}` : velocity}
+                </span>
                 <span className="text-[11px] font-semibold text-primary">pts</span>
               </div>
             </div>
@@ -252,7 +254,9 @@ export function ProgressScreen() {
             <div className="rounded-lg bg-surface-2/70 p-3">
               <p className="text-[11px] text-muted">Filler reduction</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-accent">−{fillerDrop}%</span>
+                <span className="metric text-2xl font-semibold text-accent">
+                  {fillerDrop >= 0 ? `−${fillerDrop}%` : `+${Math.abs(fillerDrop)}%`}
+                </span>
                 <span className="text-[11px] text-muted">vs first run</span>
               </div>
             </div>
