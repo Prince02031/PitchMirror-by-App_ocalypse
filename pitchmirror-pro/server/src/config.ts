@@ -57,6 +57,17 @@ export const config = {
   jwtSecret: requireEnv("JWT_SECRET"),
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+  openrouterApiKey: process.env.OPENROUTER_API_KEY ?? "",
+  openrouterBaseUrl: process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
+  openrouterModels: (
+    process.env.OPENROUTER_MODELS ??
+    "nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3.5-lightning:free,nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,baidu/ernie-5.5-flash-preview:free"
+  )
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean),
+  openrouterSiteUrl: process.env.OPENROUTER_SITE_URL ?? "http://localhost:5173",
+  openrouterAppName: process.env.OPENROUTER_APP_NAME ?? "PitchMirror Pro",
   simulatorEnabled: process.env.SIMULATOR_ENABLED === "true",
   endpoints,
 } as const;

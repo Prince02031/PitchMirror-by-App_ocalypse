@@ -9,6 +9,7 @@ import { billingRouter } from "./routes/billing.js";
 import { smsRouter } from "./routes/sms.js";
 import { cohortsRouter } from "./routes/cohorts.js";
 import { simulatorRouter } from "./routes/simulator.js";
+import { aiRouter } from "./routes/ai.js";
 import { webhooksRouter } from "./webhooks/applink.js";
 
 const app = express();
@@ -59,6 +60,7 @@ app.use("/api/billing", billingRouter);
 app.use("/api/sms", smsRouter);
 app.use("/api/cohorts", cohortsRouter);
 app.use("/api/simulator", simulatorRouter);
+app.use("/api/ai", aiRouter);
 app.use("/api/applink", webhooksRouter);
 
 app.use((_req, res) => {

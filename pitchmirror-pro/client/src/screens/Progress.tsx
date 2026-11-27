@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
-  Download,
   Gauge,
   MessageSquare,
   ShieldCheck,
@@ -224,29 +223,6 @@ export function ProgressScreen() {
       <SectionHead
         title="My oral evolution & readiness velocity"
         desc="Historical performance across thesis, corporate and IELTS sessions — all measured on this device."
-        right={
-          <button
-            onClick={() => {
-              const lines = ["mode,date,readiness,wpm,fillers,eye,posture"];
-              sorted.forEach((r) =>
-                lines.push(
-                  `${r.mode},${new Date(r.createdAt).toISOString()},${r.analysis.readinessScore},${r.metrics.wpm},${r.metrics.fillers},${r.metrics.eyeContact},${r.metrics.posture}`,
-                ),
-              );
-              const blob = new Blob([lines.join("\n")], { type: "text/csv" });
-              const url = URL.createObjectURL(blob);
-              const anchor = document.createElement("a");
-              anchor.href = url;
-              anchor.download = "pitchmirror-progress.csv";
-              anchor.click();
-              URL.revokeObjectURL(url);
-              setToast("Progress exported as CSV.");
-            }}
-            className="btn-outline px-4 py-2 text-[13px]"
-          >
-            <Download size={15} /> Export telemetry
-          </button>
-        }
       />
 
       <div className="grid gap-4 lg:grid-cols-12">
@@ -256,10 +232,6 @@ export function ProgressScreen() {
               <p className="eyebrow">Readiness trajectory</p>
               <h2 className="mt-1 font-serif text-2xl text-ink">Multi-session score progression</h2>
             </div>
-            <Chip>
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              Baseline {first?.analysis.readinessScore ?? 0} → Peak {last?.analysis.readinessScore ?? 0}
-            </Chip>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -324,12 +296,12 @@ export function ProgressScreen() {
           <div className="flex items-center justify-end">
             <Chip tone="good">
               <span className={reminderOn ? "h-1.5 w-1.5 animate-ping rounded-full bg-accent" : "h-1.5 w-1.5 rounded-full bg-soft"} />{" "}
-              {reminderOn ? "armed" : "paused"}
+              {reminderOn ? "active" : "paused"}
             </Chip>
           </div>
           <h2 className="mt-1 font-serif text-2xl text-ink">Real viva / interview target</h2>
           <p className="mt-1 text-[12px] text-muted">
-            One SMS cheat-sheet goes out 60 minutes before, powered by the scheduled SMS worker.
+            One SMS reminder, 60 minutes before.
           </p>
 
           <div className="mt-3 flex flex-1 flex-col justify-center gap-3 rounded-xl bg-surface-2/70 p-3">
@@ -369,7 +341,7 @@ export function ProgressScreen() {
             <div>
               <p className="text-[13px] font-semibold text-ink">1-hour pre-viva SMS</p>
               <p className="text-[11px] text-muted">
-                To {maskMsisdn(account.msisdn)} · {reminderOn ? "armed" : "paused"}
+                To {maskMsisdn(account.msisdn)} · {reminderOn ? "active" : "paused"}
               </p>
             </div>
             <label className="relative mt-1 inline-flex cursor-pointer items-center">

@@ -24,7 +24,7 @@ export function LandingScreen() {
           <span className="italic text-primary">Get honest feedback.</span>
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-muted md:text-base">
-          Rehearse vivas, interviews and IELTS in your browser — honest feedback, billed to your SIM.
+          Rehearse interviews and IELTS — feedback billed to your SIM.
         </p>
       </section>
 

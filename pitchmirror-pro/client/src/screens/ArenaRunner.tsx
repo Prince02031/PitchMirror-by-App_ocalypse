@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
+  ArrowRight,
   Briefcase,
   Camera,
   CameraOff,
@@ -10,17 +11,20 @@ import {
   Gauge,
   GraduationCap,
   Loader2,
+  ListChecks,
   Mic,
   MicOff,
   NotebookPen,
   Pause,
   Play,
   SkipForward,
+  Sparkles,
   Timer,
   Users,
   Waves,
 } from "lucide-react";
 import { Chip } from "../components/ui";
+import { AiArenaChat } from "./AiArenaChat";
 import {
   ARENAS,
   type ArenaId,
@@ -55,6 +59,19 @@ const MODE_OF: Record<ArenaId, Mode> = {
   ielts: "ielts",
 };
 
+const SETUP_COPY = {
+  interview: {
+    eyebrow: "Job interview setup",
+    predefinedCta: "Use predefined questions",
+    aiBody: "Describe the role, get 3 custom questions.",
+  },
+  ielts: {
+    eyebrow: "IELTS speaking setup",
+    predefinedCta: "Use predefined test",
+    aiBody: "Describe topics, get a full 3-part test.",
+  },
+} as const;
+
 function mediaErrorMessage(error: unknown): string {
   const name =
     error && typeof error === "object" && "name" in error
@@ -88,6 +105,12 @@ export function ArenaRunner({ arena }: Props) {
   const setDraftPrompt = useStore((s) => s.setDraftPrompt);
 
   const [phase, setPhase] = useState<Phase>("brief");
+  const [entry, setEntry] = useState<"select" | "predefined" | "ai">(
+    arena === "thesis" ? "predefined" : "select",
+  );
+  const [aiStages, setAiStages] = useState<ArenaStage[] | null>(null);
+  const [aiMeta, setAiMeta] = useState<{ model: string; context: string } | null>(null);
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
   const [stageIndex, setStageIndex] = useState(-1);
   const [remaining, setRemaining] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -126,13 +149,14 @@ export function ArenaRunner({ arena }: Props) {
   const advanceRef = useRef<() => void>(() => undefined);
 
   const stages = useMemo(() => {
-    if (!draftPrompt.trim() || arena !== "thesis") return definition.stages;
-    return definition.stages.map((item, index) =>
+    const base = aiStages ?? definition.stages;
+    if (!draftPrompt.trim() || arena !== "thesis") return base;
+    return base.map((item, index) =>
       index === 0 && item.kind === "response"
         ? { ...item, title: "Custom abstract", prompt: draftPrompt.trim() }
         : item,
     );
-  }, [arena, definition.stages, draftPrompt]);
+  }, [aiStages, arena, definition.stages, draftPrompt]);
 
   const stage = stageIndex >= 0 ? stages[stageIndex] : null;
   const stageDuration = stage?.durationSec ?? 0;
@@ -168,6 +192,19 @@ export function ArenaRunner({ arena }: Props) {
   useEffect(() => {
     setMode(storeMode);
   }, [setMode, storeMode]);
+
+  useEffect(() => {
+    setEntry(arena === "thesis" ? "predefined" : "select");
+    setAiStages(null);
+    setAiMeta(null);
+  }, [arena]);
+
+  useEffect(() => {
+    if (arena === "thesis") return;
+    void api.aiStatus().then((response) => {
+      setAiEnabled(response ? Boolean(response.enabled) : false);
+    });
+  }, [arena]);
 
   const enableCamera = async () => {
     setCameraState("starting");
@@ -527,6 +564,97 @@ export function ArenaRunner({ arena }: Props) {
     </div>
   );
 
+  if ((arena === "interview" || arena === "ielts") && entry === "select") {
+    const setup = SETUP_COPY[arena];
+    return (
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button onClick={() => navigate("/")} className="btn-ghost h-8 w-8 p-0" aria-label="Back home">
+              <ArrowLeft size={16} />
+            </button>
+            <Chip tone="primary">
+              <ArenaIcon size={13} /> {definition.short}
+            </Chip>
+            <Chip>
+              <Timer size={13} /> {definition.durationLabel}
+            </Chip>
+          </div>
+        </div>
+
+        <div className="rounded-3xl bg-gradient-to-br from-white via-white to-surface-2 p-6 shadow-sm md:p-8">
+          <p className="eyebrow">{setup.eyebrow}</p>
+          <h1 className="mt-1 font-serif text-[34px] leading-tight text-ink md:text-[44px]">
+            Choose your question source
+          </h1>
+
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <button
+              onClick={() => setEntry("predefined")}
+              className="group flex h-full flex-col rounded-2xl bg-white p-5 text-left shadow-sm ring-1 ring-line/30 transition hover:-translate-y-0.5 hover:shadow-md"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-surface-3 text-ink">
+                <ListChecks size={22} />
+              </span>
+              <h2 className="mt-4 font-serif text-2xl text-ink">Predefined set</h2>
+              <span className="mt-auto flex items-center gap-1 border-t border-line/30 pt-3 text-[13px] font-semibold text-primary">
+                {setup.predefinedCta} <ArrowRight size={15} />
+              </span>
+            </button>
+
+            <button
+              onClick={() => setEntry("ai")}
+              disabled={aiEnabled === false}
+              className="group flex h-full flex-col rounded-2xl bg-white p-5 text-left shadow-sm ring-1 ring-primary/25 transition hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
+                <Sparkles size={22} />
+              </span>
+              <h2 className="mt-4 font-serif text-2xl text-ink">AI-generated set</h2>
+              <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">{setup.aiBody}</p>
+              <span className="mt-4 flex items-center justify-between gap-2 border-t border-line/30 pt-3">
+                <span className="flex items-center gap-1 text-[13px] font-semibold text-primary">
+                  Generate with free AI <ArrowRight size={15} />
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                    aiEnabled === true
+                      ? "bg-accent-soft text-accent"
+                      : aiEnabled === false
+                        ? "bg-danger-soft text-danger"
+                        : "bg-surface-3 text-muted",
+                  )}
+                >
+                  {aiEnabled === true
+                    ? "models ready"
+                    : aiEnabled === false
+                      ? "API key missing"
+                      : "checking…"}
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if ((arena === "interview" || arena === "ielts") && entry === "ai") {
+    return (
+      <AiArenaChat
+        mode={arena}
+        onUse={(generatedStages, meta) => {
+          setAiStages(generatedStages);
+          setAiMeta(meta);
+          setEntry("predefined");
+        }}
+        onPredefined={() => setEntry("predefined")}
+        onCancel={() => setEntry("select")}
+      />
+    );
+  }
+
   if (phase === "brief") {
     return (
       <div className="space-y-5">
@@ -541,10 +669,29 @@ export function ArenaRunner({ arena }: Props) {
             <Chip>
               <Timer size={13} /> {definition.durationLabel}
             </Chip>
+            {aiMeta ? (
+              <Chip tone="good">
+                <Sparkles size={13} /> AI · {aiMeta.model}
+              </Chip>
+            ) : null}
           </div>
-          <button onClick={() => navigate("/")} className="text-[12px] font-semibold text-muted hover:text-ink">
-            Switch arena
-          </button>
+          <div className="flex items-center gap-2">
+            {arena !== "thesis" ? (
+              <button
+                onClick={() => {
+                  setAiStages(null);
+                  setAiMeta(null);
+                  setEntry("select");
+                }}
+                className="text-[12px] font-semibold text-muted hover:text-ink"
+              >
+                Change question source
+              </button>
+            ) : null}
+            <button onClick={() => navigate("/")} className="text-[12px] font-semibold text-muted hover:text-ink">
+              Switch arena
+            </button>
+          </div>
         </div>
 
         <div className="rounded-3xl bg-gradient-to-br from-white via-white to-surface-2 p-6 shadow-sm md:p-8">
