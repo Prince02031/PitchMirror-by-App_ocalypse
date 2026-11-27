@@ -23,11 +23,13 @@ Built for **AppQuest 2.0** · Theme 2: Human Potential, Health & Society · UN S
 ## Table of contents
 
 - [What it is](#what-it-is)
+- [The three arenas](#the-three-arenas)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Tech stack](#tech-stack)
 - [Quick start](#quick-start)
 - [Demo walkthrough](#demo-walkthrough)
+- [Camera troubleshooting](#camera-troubleshooting)
 - [Configuration](#configuration)
 - [AppLink integration](#applink-integration)
 - [Project structure](#project-structure)
@@ -68,6 +70,20 @@ PitchMirror Pro fixes all three:
 |---|---|---|
 | Pay per mock | **BDT 5.00** | One full report, replay, rewrite and follow-up drills |
 | Weekly Prep Pass | **BDT 15.00 / 7 days** | Unlimited reports + trend history; STOP anytime |
+
+---
+
+## The three arenas
+
+| Arena | Route | Run shape | Rubric |
+|---|---|---|---|
+| **Thesis Viva** | `/arena/thesis` | 5 committee questions: contribution → method → evidence → limitations → hostile probe | Argument 30 · Method 30 · Evidence 20 · Critical 20 |
+| **Behavioural Interview** | `/arena/interview` | 3 competencies × (15 s think + 90 s answer) | STAR 30 · Ownership 20 · Impact 25 · Delivery 25 |
+| **IELTS Speaking** | `/arena/ielts` | Part 1 (4 questions) → Part 2 (60 s prep + 120 s talk) → Part 3 (3 questions) | Fluency 25 · Lexis 25 · Grammar 25 · Pronunciation 25 |
+
+Each arena has its own briefing, personas, timers, content bank, live cues and report sections.
+Landing cards route to the correct arena; `/practice` redirects to the last used arena.
+Reports add a rubric breakdown, per-question scores, transcript source and confidence level.
 
 ---
 
@@ -231,20 +247,44 @@ cd ../server && npm run build   # TypeScript output in server/dist
 
 1. **Bind a SIM** — enter any valid Banglalink-format number, e.g. `01988123456`. Click
    *Send OTP & start*. In mock mode the 6-digit code appears inside the modal. Verify.
-2. **Practice** — pick a mode; allow camera + mic, or click *Run without camera*.
-   After the 3-second calibration a 60-second (120 for IELTS) run starts. Speak; press
-   *Stop & generate feedback*.
-3. **Report** — the free preview shows the score and headline stats. Click *Unlock*,
-   choose *Pay per mock*, and use the OTP shown by the sandbox. The charge settles through
-   the charging-notification path and the full report unlocks.
-4. **Progress** — start/stop the BDT 15 weekly pass, edit the target date, copy the share
-   code, export a CSV.
-5. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
-6. **Simulator** — trigger OTP SMS, run a CaaS debit, open the USSD menu, watch the webhook
-   inspector fill with contract-shaped payloads.
+2. **Pick an arena** — Thesis Viva, Behavioural Interview or IELTS Speaking from the landing
+   cards. Each loads a different stage flow and rubric.
+3. **Start** — allow camera + mic for video, or choose *Use microphone only*.
+4. **Run** — answer each stage; the timer auto-advances, or press *Next question*.
+   IELTS Part 2 shows a cue card and notes during the preparation minute.
+5. **Report** — free preview, then unlock with the sandbox CaaS OTP (BDT 5) or weekly pass.
+6. **Replay** — local video is attached to the report; click timeline pins to jump.
+7. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
+8. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
+9. **Simulator** — trigger OTP SMS, a CaaS debit, the USSD menu, and inspect webhook payloads.
 
-> Everything above works offline from the carrier. Real Applink traffic requires
+> Everything above works without a carrier account. Real Applink traffic requires
 > `APPLINK_MODE=live`, live credentials and a static egress IP.
+
+---
+
+## Camera troubleshooting
+
+The embedded in-app browser may deny camera access. Use real Chrome or Edge at
+`http://localhost:5173`.
+
+**Chrome**
+
+1. Click the camera/lock icon left of the URL.
+2. *Site settings* → Camera → **Allow**; Microphone → **Allow**.
+3. Reload and accept the prompt.
+
+Or open `chrome://settings/content/camera`, remove `localhost:5173` from the blocked list,
+reload, and allow. Edge: `edge://settings/content/camera`.
+
+**Windows 11** — `Settings → Privacy & security → Camera`: enable *Camera access*,
+*Let apps access your camera*, and *Let desktop apps access your camera*.
+
+**Other blockers** — close Zoom/Teams/Camera/OBS; open the laptop privacy shutter; camera needs
+`http://localhost` or `https://` (a LAN IP over HTTP fails). Use **Use microphone only** to
+continue without video: timers, transcript and delivery metrics still work.
+
+Video stays in IndexedDB on the same browser profile. Server-fetched reports never carry video.
 
 ---
 
@@ -334,8 +374,8 @@ pitchmirror-pro/
 │   │   └── wasm/                 # MediaPipe wasm runtime
 │   └── src/
 │       ├── components/           # AppShell, UI primitives
-│       ├── lib/                  # api, store, vision, recorder, analysis, format, router
-│       └── screens/              # Landing, Practice, Report, Progress, Cohorts, Simulator
+│       ├── lib/                  # api, store, arenas, rules, speech, vision, recorder, analysis
+│       └── screens/              # ArenaRunner, Landing, Report, Progress, Cohorts, Simulator
 ├── server/                       # Express + TypeScript + SQLite
 │   ├── .env.example
 │   └── src/
@@ -345,14 +385,13 @@ pitchmirror-pro/
 │       ├── webhooks/applink.ts   # five callbacks
 │       ├── config.ts auth.ts analysis.ts charge.ts jobs.ts index.ts
 │       └── data/pitchmirror.db
-├── docs/
-│   ├── diagrams/                 # architecture + CaaS flow
-│   ├── pitchmirror-architecture-corrected.md
-│   └── PitchMirror_Pro_Architecture_Corrected_v2.docx
+├── docs/diagrams/               # architecture + CaaS flow figures
 ├── BUILD_LOG.md                  # full build history, fixes, verification
 ├── AGENTS.md                     # Applink rules for coding agents
 └── README.md
 ```
+
+The corrected architecture (Markdown + Word) lives in the repository root under `../docs/`.
 
 ---
 
@@ -403,9 +442,11 @@ bash ../.agents/skills/applink/scripts/test-callbacks.sh http://localhost:4000
 # missing fields, oversized, duplicate
 ```
 
-Verified behaviours: OTP bind → practice → persisted report → CaaS unlock; partial
-payments never unlock; `PM TIPS`, `STOP`, and `PM FEEDBACK <shareCode>` over MO SMS;
-subscription start/stop with consent evidence; cohort create/invite/leaderboard.
+Verified behaviours: three arena flows (thesis committee, interview STAR, IELTS parts with cue-card
+notes) → persisted report with rubric and per-question scores; auto-advance timers; custom abstract;
+camera denial with mic-only fallback; local video replay from IndexedDB; CaaS unlock; partial
+payments never unlock; `PM TIPS`, `STOP`, and `PM FEEDBACK <shareCode>` over MO SMS; subscription
+start/stop with consent evidence; cohort create/invite/leaderboard.
 
 > No unit-test suite exists for the app yet — adding Vitest + Supertest is the next step.
 
