@@ -81,7 +81,7 @@ export const MODE_META: Record<
     target: 90,
   },
   job: {
-    label: "Job & Behavioral Interview",
+    label: "Job and Behavioral Interview Section",
     short: "Job Interview",
     blurb:
       "Master the STAR framework, salary negotiation pressure and case triage with pace and filler tracking.",
@@ -89,7 +89,7 @@ export const MODE_META: Record<
     target: 60,
   },
   ielts: {
-    label: "IELTS Speaking Cue Card",
+    label: "IELTS Speaking Section",
     short: "IELTS Speaking",
     blurb:
       "Strict preparation then an uninterrupted monologue, with an estimated Band 1.0–9.0 breakdown.",
