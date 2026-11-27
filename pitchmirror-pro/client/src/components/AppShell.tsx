@@ -5,7 +5,7 @@ import { navigate, useRoute } from "../lib/router";
 
 const NAV = [
   { path: "/", label: "Landing", icon: Home },
-  { path: "/practice", label: "Practice", icon: Video },
+  { path: "/practice", label: "Arena", icon: Video },
   { path: "/report", label: "Report", icon: Activity },
   { path: "/progress", label: "Progress", icon: BarChart3 },
   { path: "/simulator", label: "Simulator", icon: Smartphone },

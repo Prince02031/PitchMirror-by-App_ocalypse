@@ -363,7 +363,10 @@ export function ReportScreen() {
             {meta.label} · {new Date(report.createdAt).toLocaleString()}
           </span>
           <Chip tone="good">
-            <CheckCircle2 size={13} /> on-device analysis
+            <CheckCircle2 size={13} /> local scoring
+          </Chip>
+          <Chip tone={analysis.transcriptSource === "browser" ? "good" : "neutral"}>
+            {analysis.transcriptSource === "browser" ? "browser transcript" : "metrics only"}
           </Chip>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -480,6 +483,73 @@ export function ReportScreen() {
           </div>
         </Card>
       </div>
+
+      {analysis.rubricScores?.length ? (
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="eyebrow">Rubric breakdown</p>
+                <h3 className="mt-1 font-serif text-xl text-ink">How this arena scored</h3>
+              </div>
+              <Chip tone={analysis.confidence === "measured" ? "good" : "neutral"}>
+                {analysis.confidence === "measured" ? "measured" : "estimated"}
+              </Chip>
+            </div>
+            <div className="mt-3 space-y-2.5">
+              {analysis.rubricScores.map((dimension) => (
+                <div key={dimension.id}>
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-medium text-ink">
+                      {dimension.label} <span className="text-soft">· {dimension.weight}%</span>
+                    </span>
+                    <span className="metric font-semibold text-ink">{dimension.score}</span>
+                  </div>
+                  <div className="mt-1">
+                    <Progress
+                      value={dimension.score}
+                      tone={dimension.score >= 70 ? "good" : dimension.score >= 50 ? "primary" : "bad"}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-soft">{dimension.note}</p>
+                </div>
+              ))}
+            </div>
+            {report.mode === "job" ? (
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {(["situation", "task", "action", "result"] as const).map((beat) => (
+                  <div key={beat} className="rounded-lg bg-surface-2/70 p-2 text-center">
+                    <p className="text-[9px] font-bold uppercase tracking-wider text-soft">{beat}</p>
+                    <p className="metric text-sm font-semibold text-ink">{analysis.starScore[beat]}/9</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </Card>
+
+          <Card className="lg:col-span-5">
+            <p className="eyebrow">Question by question</p>
+            <h3 className="mt-1 font-serif text-xl text-ink">Arena performance</h3>
+            <div className="mt-3 space-y-2">
+              {(analysis.stageResults ?? []).map((stageResult) => (
+                <div key={stageResult.stageId} className="rounded-lg bg-surface-2/70 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-ink">{stageResult.title}</span>
+                    <span className="metric text-[12px] font-semibold text-primary">{stageResult.score}</span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[10px] text-muted">“{stageResult.prompt}”</p>
+                  <p className="mt-0.5 text-[10px] text-soft">{stageResult.note}</p>
+                </div>
+              ))}
+              {!analysis.stageResults?.length ? (
+                <p className="text-[12px] text-muted">
+                  This report predates arenas; rerun it for per-question scores.
+                </p>
+              ) : null}
+            </div>
+          </Card>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-6">

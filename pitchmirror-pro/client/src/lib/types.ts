@@ -37,6 +37,22 @@ export interface StarScore {
   result: number;
 }
 
+export interface RubricScore {
+  id: string;
+  label: string;
+  score: number;
+  weight: number;
+  note: string;
+}
+
+export interface StageResult {
+  stageId: string;
+  title: string;
+  prompt: string;
+  score: number;
+  note: string;
+}
+
 export interface ReportAnalysis {
   readinessScore: number;
   headlineStat: string;
@@ -49,6 +65,11 @@ export interface ReportAnalysis {
   topFixes: string[];
   followUpQuestions: string[];
   engine: "on-device" | "gemini";
+  arena?: string;
+  rubricScores?: RubricScore[];
+  stageResults?: StageResult[];
+  transcriptSource?: "browser" | "none";
+  confidence?: "measured" | "estimated";
 }
 
 export interface SessionReport {

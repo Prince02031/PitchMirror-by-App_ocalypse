@@ -73,7 +73,8 @@ PitchMirror Pro fixes all three:
 
 ## Features
 
-- **Six working screens** — no static mockups; React 19 SPA with client-side routing.
+- **Three distinct arenas** — Thesis Viva (committee, 5 questions), Behavioural Interview (3 competencies, STAR, think time), IELTS Speaking (full Part 1 → cue card → Part 3). Different stages, timers, prompts, rubrics and reports — not one shared practice screen.
+- **Free AI stack** — browser Web Speech API for the transcript (Chrome/Edge), a deterministic rule engine for scoring, and MediaPipe/WebAudio for delivery. No paid AI API required.
 - **Real on-device analysis** — `getUserMedia` + MediaPipe HolisticLandmarker
   (478 face, 33 pose, 2×21 hand landmarks), 3-second calibration, gaze/posture/gesture
   events, WebAudio RMS for WPM and pause detection.
@@ -436,8 +437,8 @@ URLs registered in the Applink portal, and the egress IP added to *Allowed Host 
 
 ## Limitations & roadmap
 
-- **Gemini is not wired.** The report engine runs locally (same rubric on client and server).
-  Adding `@google/genai` with a pinned model is the next feature.
+- **Gemini is optional.** Scoring runs free: browser Web Speech transcript + deterministic rule engine. A paid LLM can refine it later, but nothing requires an API key.
+- **Browser transcript** needs Chrome or Edge; Safari/Firefox fall back to delivery-only metrics.
 - **Live Applink mode is untested** because it needs real provisioning. The code paths exist
   and follow the published contract.
 - **Video stays in the browser.** Server-fetched reports carry no video; replay works for
@@ -446,7 +447,7 @@ URLs registered in the Applink portal, and the egress IP added to *Allowed Host 
   and `server/data/pitchmirror.db` for a pristine start.
 - **No app test suite yet** — typecheck/build plus manual and scripted e2e only.
 
-Roadmap: wire Gemini structured output · add Vitest/Supertest · Redis-backed USSD/queue
+Roadmap: optional Groq/Gemini free-tier refinement · Vitest/Supertest · Redis-backed USSD/queue
 store · Caddy/VPS deployment script · real cohort leaderboard aggregation from reports.
 
 ---

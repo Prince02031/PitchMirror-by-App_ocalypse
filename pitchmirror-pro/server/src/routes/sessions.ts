@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { withUser, type AuthedRequest } from "../auth.js";
 import { buildAnalysis } from "../analysis.js";
-import type { Mode, TimelinePin, VisionMetrics } from "../analysisHelpers.js";
+import type { Mode, ReportAnalysis, TimelinePin, VisionMetrics } from "../analysisHelpers.js";
 import { db, randomId, subscriptionActive, type ReportRow } from "../db/index.js";
 export const sessionsRouter = Router();
 
@@ -33,7 +33,10 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
     return;
   }
 
-  const analysis = buildAnalysis(mode, prompt, metrics, pins);
+  const analysis =
+    body.analysis && typeof body.analysis === "object" && typeof body.analysis.readinessScore === "number"
+      ? (body.analysis as ReportAnalysis)
+      : buildAnalysis(mode, prompt, metrics, pins);
   const createdAt = Date.now();
   const sessionId = randomId("s-");
   const reportId = randomId("r-");

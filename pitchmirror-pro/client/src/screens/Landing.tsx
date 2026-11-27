@@ -24,6 +24,7 @@ import {
   maskMsisdn,
   normaliseMsisdn,
 } from "../lib/format";
+import { ARENAS, arenaForMode } from "../lib/arenas";
 import { navigate } from "../lib/router";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
@@ -141,7 +142,7 @@ export function LandingScreen() {
     if (localOk || response?.statusCode === "S1000") {
       setOtpOpen(false);
       setToast("SIM bound. Verified scorecards unlocked.");
-      navigate("/practice");
+      navigate(`/arena/${arenaForMode(mode)}`);
     } else {
       setOtpError(
         String(response?.statusDetail ?? "Wrong code, expired, or too many attempts. Request a fresh OTP."),
@@ -150,11 +151,11 @@ export function LandingScreen() {
   };
 
   const start = () => {
-    const prompt = custom.trim() || chosen.cue;
+    const prompt = custom.trim();
     setDraftPrompt(prompt);
-    setMode(custom.trim() ? (mode === "custom" ? "custom" : mode) : mode);
+    setMode(prompt ? "custom" : mode);
     if (account.verified) {
-      navigate("/practice");
+      navigate(`/arena/${arenaForMode(prompt ? "custom" : mode)}`);
       return;
     }
     document.getElementById("carrier-dock")?.scrollIntoView({ behavior: "smooth" });
@@ -229,8 +230,8 @@ export function LandingScreen() {
                 onClick={() => {
                   setMode(key);
                   setCustom("");
-                  setDraftPrompt(meta.cue);
-                  navigate("/practice");
+                  setDraftPrompt("");
+                  navigate(`/arena/${ARENAS[arenaForMode(key)].id}`);
                 }}
                 className={cn(
                   "group relative flex h-full flex-col overflow-hidden rounded-2xl p-5 text-left transition-all duration-300",
@@ -258,7 +259,7 @@ export function LandingScreen() {
                 <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted">{meta.blurb}</p>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line/30 pt-3">
                   <span className="flex items-center gap-1 text-[13px] font-semibold text-primary">
-                    Load rubric &amp; practice <ArrowRight size={15} />
+                    Enter arena <ArrowRight size={15} />
                   </span>
                   <span className="metric text-[11px] text-soft">{PERSONAS[key]}</span>
                 </div>
@@ -359,7 +360,8 @@ export function LandingScreen() {
                 />
               </div>
               <button
-                onClick={account.verified ? () => navigate("/practice") : sendOtp}                className="btn-primary px-5 py-2.5 text-sm"
+                onClick={account.verified ? () => navigate(`/arena/${arenaForMode(mode)}`) : sendOtp}
+                className="btn-primary px-5 py-2.5 text-sm"
               >
                 {account.verified ? "Start practice session" : "Send OTP & start"}
                 <ArrowRight size={16} />
