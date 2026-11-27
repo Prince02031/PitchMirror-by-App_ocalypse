@@ -61,6 +61,9 @@ const MODE_OF: Record<ArenaId, Mode> = {
   ielts: "ielts",
 };
 
+const GLASS_PILL =
+  "rounded-full border border-white/60 bg-white/45 px-3.5 py-1.5 text-[12px] font-semibold text-muted shadow-sm backdrop-blur-md transition hover:bg-white/75 hover:text-ink";
+
 const SETUP_COPY = {
   interview: {
     eyebrow: "Job interview setup",
@@ -783,12 +786,12 @@ export function ArenaRunner({ arena }: Props) {
                   setAiMeta(null);
                   setEntry("select");
                 }}
-                className="text-[12px] font-semibold text-muted hover:text-ink"
+                className={GLASS_PILL}
               >
                 Change question source
               </button>
             ) : null}
-            <button onClick={() => navigate("/")} className="text-[12px] font-semibold text-muted hover:text-ink">
+            <button onClick={() => navigate("/")} className={GLASS_PILL}>
               Switch arena
             </button>
           </div>
@@ -803,7 +806,7 @@ export function ArenaRunner({ arena }: Props) {
           <div className="mt-5 flex flex-wrap gap-2">
             {definition.personas.map((persona) => (
               <Chip key={persona.name}>
-                <Users size={13} /> {persona.name} · {persona.role}
+                <Users size={13} /> {persona.name}
               </Chip>
             ))}
           </div>

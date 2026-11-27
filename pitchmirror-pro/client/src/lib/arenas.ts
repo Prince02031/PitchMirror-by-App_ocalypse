@@ -111,7 +111,7 @@ export const ARENAS: Record<ArenaId, ArenaDefinition> = {
     durationLabel: "3 competencies · ~5 min",
     coach:
       "Use STAR: Situation, Task, Action, Result. Say “I” for your decisions, add one number per story, and finish with the outcome.",
-    personas: [{ name: "Hiring manager", role: "MTO / tech / corporate track" }],
+    personas: [{ name: "Interviewer", role: "MTO / tech / corporate track" }],
     rubric: [
       { id: "star", label: "STAR structure", weight: 30, description: "Situation, task, action, result all present" },
       { id: "ownership", label: "Ownership", weight: 20, description: "“I” decisions, trade-offs, accountability" },
