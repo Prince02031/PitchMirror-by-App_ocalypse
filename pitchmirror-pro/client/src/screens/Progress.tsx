@@ -9,6 +9,7 @@ import {
   MessageSquare,
   ShieldCheck,
   Timer,
+  Trash2,
   TrendingUp,
 } from "lucide-react";
 import {
@@ -25,6 +26,7 @@ import { Line } from "react-chartjs-2";
 import { Card, Chip, Progress, SectionHead, Toast } from "../components/ui";
 import { clamp, fmtClock, maskMsisdn, relTime } from "../lib/format";
 import { api } from "../lib/api";
+import { deleteVideo } from "../lib/recorder";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
@@ -37,6 +39,7 @@ function toLocalInput(ts: number): string {
 export function ProgressScreen() {
   const reports = useStore((s) => s.reports);
   const upsertReports = useStore((s) => s.upsertReports);
+  const deleteReport = useStore((s) => s.deleteReport);
   const subscription = useStore((s) => s.subscription);
   const activateSubscription = useStore((s) => s.activateSubscription);
   const stopSubscription = useStore((s) => s.stopSubscription);
@@ -543,29 +546,49 @@ export function ProgressScreen() {
             <TrendingUp size={13} /> {sorted.length} evaluated
           </Chip>
         </div>
-        <div className="mt-3 divide-y divide-line/20">
+          <div className="mt-3 max-h-[360px] divide-y divide-line/20 overflow-y-auto pr-2">
           {reports.map((report) => (
-            <button
+            <div
               key={report.id}
-              onClick={() => navigate(`/report/${report.id}`)}
-              className="flex w-full flex-wrap items-center justify-between gap-2 py-2.5 text-left transition hover:bg-surface-2/50"
+              className="flex items-center gap-2 py-2.5 transition hover:bg-surface-2/50"
             >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 size={15} className={report.unlocked ? "text-accent" : "text-line"} />
-                <span className="text-[13px] font-semibold text-ink">
-                  {new Date(report.createdAt).toLocaleDateString()}
-                </span>
-                <Chip>{report.mode}</Chip>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="metric text-[11px] text-muted">{report.metrics.wpm} WPM</span>
-                <span className="metric text-[11px] text-muted">{fmtClock(report.metrics.durationSec)}</span>
-                <span className="metric text-sm font-semibold text-primary">
-                  {report.analysis.readinessScore}/100
-                </span>
-                <ChevronRight size={14} className="text-soft" />
-              </div>
-            </button>
+              <button
+                onClick={() => navigate(`/report/${report.id}`)}
+                className="flex flex-1 flex-wrap items-center justify-between gap-2 text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 size={15} className={report.unlocked ? "text-accent" : "text-line"} />
+                  <span className="text-[13px] font-semibold text-ink">
+                    {new Date(report.createdAt).toLocaleDateString()}
+                  </span>
+                  <Chip>{report.mode}</Chip>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="metric text-[11px] text-muted">{report.metrics.wpm} WPM</span>
+                  <span className="metric text-[11px] text-muted">{fmtClock(report.metrics.durationSec)}</span>
+                  <span className="metric text-sm font-semibold text-primary">
+                    {report.analysis.readinessScore}/100
+                  </span>
+                  <ChevronRight size={14} className="text-soft" />
+                </div>
+              </button>
+              <button
+                onClick={() => {
+                  if (!window.confirm("Delete this session and its local video? This cannot be undone.")) {
+                    return;
+                  }
+                  if (report.videoKey) void deleteVideo(report.videoKey);
+                  void api.deleteReport(report.id);
+                  deleteReport(report.id);
+                  setToast("Session deleted.");
+                }}
+                className="shrink-0 rounded-full p-1.5 text-soft transition hover:bg-danger-soft hover:text-danger"
+                aria-label={`Delete session from ${new Date(report.createdAt).toLocaleDateString()}`}
+                title="Delete session"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
           ))}
         </div>
         <div className="mt-3">

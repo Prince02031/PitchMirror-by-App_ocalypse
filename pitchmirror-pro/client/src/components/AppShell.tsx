@@ -17,7 +17,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
     target === "/" ? path === "/" : path === target || path.startsWith(target + "/");
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden">
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <div className="pointer-events-none absolute -top-24 left-1/2 -z-10 h-96 w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-r from-primary-soft/40 via-accent-soft/25 to-surface-3 blur-3xl" />
 
       <header className="sticky top-0 z-40 border-b border-line/30 bg-surface/80 backdrop-blur-xl">
@@ -90,9 +90,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">{children}</main>
 
-      <footer className="mt-10 border-t border-line/30 bg-white/50">
+      <footer className="mt-auto border-t border-line/30 bg-white/50">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-3 px-4 py-6 text-[12px] text-muted lg:px-8">
           <div className="flex flex-wrap items-center justify-center gap-3">
             <span>Banglalink CaaS compliant</span>

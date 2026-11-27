@@ -100,6 +100,25 @@ sessionsRouter.get("/reports/:id", withUser, (req, res) => {
   res.json({ statusCode: "S1000", report: serialiseReport(row, unlocked) });
 });
 
+sessionsRouter.delete("/reports/:id", withUser, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  const row = db.prepare("SELECT * FROM reports WHERE id = ?").get(req.params.id) as
+    | ReportRow
+    | undefined;
+  if (!row || row.user_id !== user.id) {
+    res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
+    return;
+  }
+  // Keep the ledger immutable: unlink transactions and drop dependent feedback first.
+  db.prepare("UPDATE transactions SET report_id = NULL WHERE report_id = ?").run(row.id);
+  db.prepare("DELETE FROM mentor_feedback WHERE report_id = ?").run(row.id);
+  db.prepare("DELETE FROM reports WHERE id = ? AND user_id = ?").run(row.id, user.id);
+  db.prepare(
+    "DELETE FROM sessions WHERE id = ? AND NOT EXISTS (SELECT 1 FROM reports WHERE session_id = ?)",
+  ).run(row.session_id, row.session_id);
+  res.json({ statusCode: "S1000", statusDetail: "Deleted." });
+});
+
 sessionsRouter.post("/sessions/:id/schedule", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
   const scheduled = String(req.body?.scheduledInterviewAt ?? "");

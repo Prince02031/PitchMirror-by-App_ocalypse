@@ -87,6 +87,10 @@ export const api = {
     return call<{ statusCode: string; report: ServerReport }>(`/api/reports/${id}`);
   },
 
+  deleteReport(id: string) {
+    return call<ApplinkResponse>(`/api/reports/${id}`, { method: "DELETE" });
+  },
+
   startCharge(reportId: string, amountBdt = 5) {
     return call<ApplinkResponse>("/api/billing/caas/initiate", {
       method: "POST",

@@ -37,6 +37,16 @@ export async function getVideoUrl(key: string): Promise<string | null> {
   return blob ? URL.createObjectURL(blob) : null;
 }
 
+export async function deleteVideo(key: string): Promise<void> {
+  memory.delete(key);
+  try {
+    const db = await videoDb();
+    await db.delete(STORE, key);
+  } catch {
+    /* IndexedDB unavailable */
+  }
+}
+
 export function pickMimeType(): string {
   const options = [
     "video/webm;codecs=vp9,opus",
