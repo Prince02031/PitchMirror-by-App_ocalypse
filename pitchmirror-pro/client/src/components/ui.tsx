@@ -163,7 +163,7 @@ export function SectionHead({
   desc,
   right,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   desc?: string;
   right?: ReactNode;
@@ -171,7 +171,7 @@ export function SectionHead({
   return (
     <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
       <div>
-        <p className="eyebrow">{eyebrow}</p>
+        {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
         <h2 className="mt-1 font-serif text-[26px] leading-tight text-ink md:text-[30px]">{title}</h2>
         {desc ? <p className="mt-1 max-w-2xl text-sm text-muted">{desc}</p> : null}
       </div>

@@ -222,7 +222,6 @@ export function ProgressScreen() {
   return (
     <div className="space-y-5">
       <SectionHead
-        eyebrow="Adaptive vocal intelligence"
         title="My oral evolution & readiness velocity"
         desc="Historical performance across thesis, corporate and IELTS sessions — all measured on this device."
         right={
@@ -321,9 +320,8 @@ export function ProgressScreen() {
           </div>
         </Card>
 
-        <Card className="lg:col-span-4">
-          <div className="flex items-center justify-between">
-            <span className="eyebrow">High-stakes countdown</span>
+        <Card className="flex flex-col self-stretch lg:col-span-4">
+          <div className="flex items-center justify-end">
             <Chip tone="good">
               <span className={reminderOn ? "h-1.5 w-1.5 animate-ping rounded-full bg-accent" : "h-1.5 w-1.5 rounded-full bg-soft"} />{" "}
               {reminderOn ? "armed" : "paused"}
@@ -334,21 +332,23 @@ export function ProgressScreen() {
             One SMS cheat-sheet goes out 60 minutes before, powered by the scheduled SMS worker.
           </p>
 
-          <div className="mt-3 rounded-xl bg-surface-2/70 p-3">
-            <label className="field-label" htmlFor="target">
-              Date &amp; time
-            </label>
-            <input
-              id="target"
-              type="datetime-local"
-              value={toLocalInput(targetAt)}
-              onChange={(event) => {
-                const value = new Date(event.target.value).getTime();
-                if (!Number.isNaN(value)) setTarget(value);
-              }}
-              className="input metric mt-1 text-[13px]"
-            />
-            <div className="mt-3 flex items-center justify-between rounded-lg bg-white p-2 shadow-sm">
+          <div className="mt-3 flex flex-1 flex-col justify-center gap-3 rounded-xl bg-surface-2/70 p-3">
+            <div>
+              <label className="field-label" htmlFor="target">
+                Date &amp; time
+              </label>
+              <input
+                id="target"
+                type="datetime-local"
+                value={toLocalInput(targetAt)}
+                onChange={(event) => {
+                  const value = new Date(event.target.value).getTime();
+                  if (!Number.isNaN(value)) setTarget(value);
+                }}
+                className="input metric mt-1 text-[13px]"
+              />
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-white p-2 shadow-sm">
               {[
                 [days, "days"],
                 [hours, "hrs"],
