@@ -32,25 +32,25 @@ A browser-based speaking coach built for **AppQuest 2.0** (Human Potential, Heal
 
 PitchMirror Pro helps candidates practise spoken answers, review delivery, and prepare for real interviews or IELTS Speaking tests.
 
-| Capability | What it does |
-|---|---|
-| Interview practice | Three behavioural competencies with timed preparation and answers |
-| IELTS Speaking practice | Part 1 questions, Part 2 cue card, and Part 3 discussion |
-| Thesis viva practice | Five examiner-style stages, available at `/arena/thesis` |
-| Delivery feedback | Estimates pace, pauses, fillers, gaze, posture, and gestures |
-| Local replay | Stores camera video in the current browser profile and links flagged moments to the timeline |
-| AI question sets | Optional OpenRouter free-model generation for Job Interview and IELTS only |
-| Carrier integration | Prototype OTP, SMS, USSD, subscription, and two-step CaaS flows through the backend |
+| Capability              | What it does                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| Interview practice      | Three behavioural competencies with timed preparation and answers                            |
+| IELTS Speaking practice | Part 1 questions, Part 2 cue card, and Part 3 discussion                                     |
+| Thesis viva practice    | Five examiner-style stages, available at `/arena/thesis`                                     |
+| Delivery feedback       | Estimates pace, pauses, fillers, gaze, posture, and gestures                                 |
+| Local replay            | Stores camera video in the current browser profile and links flagged moments to the timeline |
+| AI question sets        | Optional OpenRouter free-model generation for Job Interview and IELTS only                   |
+| Carrier integration     | Prototype OTP, SMS, USSD, subscription, and two-step CaaS flows through the backend          |
 
 The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**. Thesis Viva is still available directly at `/arena/thesis`.
 
 ## Practice arenas
 
-| Arena | Route | Default practice shape | AI-generated option |
-|---|---|---|---|
-| Job and Behavioral Interview | `/arena/interview` | Ownership, failure, and conflict; 15 seconds to prepare and 90 seconds to answer each | Generates three behavioural questions from role or topic context |
-| IELTS Speaking | `/arena/ielts` | Part 1: four 25-second questions; Part 2: 60-second preparation and 120-second talk; Part 3: three 45-second questions | Generates the same three-part structure; choose target band 6, 7, or 8 |
-| Thesis Viva | `/arena/thesis` | Five stages: contribution, methodology, evidence, limitations, and a challenging probe | No AI-generated question option |
+| Arena                        | Route              | Default practice shape                                                                                                 | AI-generated option                                                    |
+| ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Job and Behavioral Interview | `/arena/interview` | Ownership, failure, and conflict; 15 seconds to prepare and 90 seconds to answer each                                  | Generates three behavioural questions from role or topic context       |
+| IELTS Speaking               | `/arena/ielts`     | Part 1: four 25-second questions; Part 2: 60-second preparation and 120-second talk; Part 3: three 45-second questions | Generates the same three-part structure; choose target band 6, 7, or 8 |
+| Thesis Viva                  | `/arena/thesis`    | Five stages: contribution, methodology, evidence, limitations, and a challenging probe                                 | No AI-generated question option                                        |
 
 Each arena has its own prompts, stages, timers, rubric, and report details. Scores are produced by a deterministic rule engine; OpenRouter generates questions only. IELTS band estimates are practice estimates, not official IELTS scores.
 
@@ -164,33 +164,33 @@ The diagrams describe intended data flow. The live payment and callback deployme
 
 ## Privacy and data handling
 
-| Data | Current handling |
-|---|---|
-| Camera video | Recorded to IndexedDB when camera recording is enabled. The app does not upload the video; replay requires the same browser profile. |
-| Raw microphone audio | Processed locally for volume and pause estimates. The app does not upload a separate raw audio file. |
-| Speech transcript | Created with the browser Web Speech API. Included in the report request and stored in the server’s SQLite report record. |
-| Delivery metrics and pins | Sent with the report and stored server-side. |
-| AI question context | Sent to the server, then to OpenRouter only when AI generation is used. The server applies basic phone/email pattern masking; do not submit sensitive personal information. |
-| AI chat history | Not persisted as a conversation. The generated plan exists in the current browser session and report flow. |
+| Data                      | Current handling                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Camera video              | Recorded to IndexedDB when camera recording is enabled. The app does not upload the video; replay requires the same browser profile.                                        |
+| Raw microphone audio      | Processed locally for volume and pause estimates. The app does not upload a separate raw audio file.                                                                        |
+| Speech transcript         | Created with the browser Web Speech API. Included in the report request and stored in the server’s SQLite report record.                                                    |
+| Delivery metrics and pins | Sent with the report and stored server-side.                                                                                                                                |
+| AI question context       | Sent to the server, then to OpenRouter only when AI generation is used. The server applies basic phone/email pattern masking; do not submit sensitive personal information. |
+| AI chat history           | Not persisted as a conversation. The generated plan exists in the current browser session and report flow.                                                                  |
 
 **Video privacy does not mean transcript privacy:** transcripts leave the browser to be stored by the app’s backend. Browser speech-recognition processing may also depend on browser-vendor behavior.
 
 ## Technology stack
 
-| Area | Current implementation |
-|---|---|
-| Client | React 19, Vite 8, TypeScript 7, Tailwind CSS 4 |
-| State | Zustand with browser persistence |
-| Vision | MediaPipe Tasks Vision, local WASM and model assets |
-| Speech | Browser Web Speech API; Chrome or Edge recommended |
-| Audio | WebAudio RMS measurements for live level, pace, and pauses |
-| Video | MediaRecorder + IndexedDB |
-| Server | Node.js, Express 5, TypeScript, `tsx` |
-| Database | Node’s built-in `node:sqlite` API, WAL mode |
-| Validation | Zod |
-| Authentication | JWT in an HTTP-only cookie |
-| AI question generation | OpenRouter; optional, free model IDs only |
-| Carrier services | Banglalink AppLink, called by the server only |
+| Area                   | Current implementation                                     |
+| ---------------------- | ---------------------------------------------------------- |
+| Client                 | React 19, Vite 8, TypeScript 7, Tailwind CSS 4             |
+| State                  | Zustand with browser persistence                           |
+| Vision                 | MediaPipe Tasks Vision, local WASM and model assets        |
+| Speech                 | Browser Web Speech API; Chrome or Edge recommended         |
+| Audio                  | WebAudio RMS measurements for live level, pace, and pauses |
+| Video                  | MediaRecorder + IndexedDB                                  |
+| Server                 | Node.js, Express 5, TypeScript, `tsx`                      |
+| Database               | Node’s built-in `node:sqlite` API, WAL mode                |
+| Validation             | Zod                                                        |
+| Authentication         | JWT in an HTTP-only cookie                                 |
+| AI question generation | OpenRouter; optional, free model IDs only                  |
+| Carrier services       | Banglalink AppLink, called by the server only              |
 
 Use Node.js 24 or newer. The server imports Node’s built-in `node:sqlite` module.
 
@@ -210,17 +210,17 @@ From PowerShell:
 ```powershell
 git clone https://github.com/Prince02031/PitchMirror-by-App_ocalypse.git
 cd PitchMirror-by-App_ocalypse\pitchmirror-pro\server
-npm ci
+npm run dev
 
 cd ..\client
-npm ci
+npm run dev
 ```
 
 From macOS or Linux:
 
 ```bash
 git clone https://github.com/Prince02031/PitchMirror-by-App_ocalypse.git
-cd PitchMirror-by-App_ocalypse/pitchmirror-pro/server
+cd pitchmirror-pro/server
 npm ci
 
 cd ../client
@@ -297,67 +297,67 @@ The API key must stay server-side. Never use a `VITE_`-prefixed variable for it.
 
 In live mode, the server calls only services configured through individual `APPLINK_*_URL` variables. Do not add a shared base URL or configure services that were not provisioned for your application.
 
-| Flow | Server behavior |
-|---|---|
-| SIM binding | `/otp/request` then `/otp/verify`; creates the app’s own JWT session |
+| Flow                   | Server behavior                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| SIM binding            | `/otp/request` then `/otp/verify`; creates the app’s own JWT session                                                                         |
 | One-time report charge | `/caas/direct/debit` returns `P1003`; `/caas/otp/verify` verifies the same `requestCorrelator`; the charging notification settles the ledger |
-| Weekly pass | Subscription register/unregister, with amount and frequency disclosure |
-| SMS | `/sms/send`, including report cheat-sheets and scheduled reminders |
-| USSD | `/ussd/send` response to inbound USSD requests |
+| Weekly pass            | Subscription register/unregister, with amount and frequency disclosure                                                                       |
+| SMS                    | `/sms/send`, including report cheat-sheets and scheduled reminders                                                                           |
+| USSD                   | `/ussd/send` response to inbound USSD requests                                                                                               |
 
 Inbound SMS also supports `STOP`, `UNSUB`, and `OFF` opt-out commands, plus `PM TIPS` and `PM FEEDBACK <shareCode> <tip>`.
 
 The five callback routes are:
 
-| Callback | Route |
-|---|---|
-| SMS received (MO) | `POST /api/applink/sms/receive` |
-| SMS delivery report | `POST /api/applink/sms/report` |
-| USSD received | `POST /api/applink/ussd/receive` |
-| Subscription notification | `POST /api/applink/subscription/notify` |
-| Charging notification | `POST /api/applink/caas/charging-notification` |
+| Callback                  | Route                                          |
+| ------------------------- | ---------------------------------------------- |
+| SMS received (MO)         | `POST /api/applink/sms/receive`                |
+| SMS delivery report       | `POST /api/applink/sms/report`                 |
+| USSD received             | `POST /api/applink/ussd/receive`               |
+| Subscription notification | `POST /api/applink/subscription/notify`        |
+| Charging notification     | `POST /api/applink/caas/charging-notification` |
 
 AppLink returns the result in `statusCode`, not the HTTP status. `P1003` means the OTP was sent; it does **not** mean money was charged. The charging notification is authoritative.
 
 ## API routes
 
-| Area | Routes |
-|---|---|
-| Health | `GET /api/health` |
-| Authentication | `POST /api/auth/otp/request`, `/api/auth/otp/verify`, `/api/auth/logout` |
-| Reports | `POST /api/sessions/analyze`; `GET /api/reports`, `/api/reports/:id`; `DELETE /api/reports/:id` |
-| Scheduling and feedback | `POST /api/sessions/:id/schedule`; `GET /api/mentor-feedback` |
-| Billing | `POST /api/billing/caas/initiate`, `/api/billing/caas/verify`; `GET /api/billing/sub/status`; `POST /api/billing/sub/start`, `/api/billing/sub/stop` |
-| SMS | `POST /api/sms/send`, `/api/sms/cheat-sheet`; `GET /api/sms/logs` |
-| AI questions | `GET /api/ai/status`; `POST /api/ai/interview/plan`, `/api/ai/ielts/plan` |
-| Cohorts | `GET /api/cohorts`; `POST /api/cohorts`, `/api/cohorts/:id/invite`; `GET /api/cohorts/:id/leaderboard` |
-| Simulator | `POST /api/simulator/charge` |
-| Webhook logs | `GET /api/webhooks/logs` |
+| Area                    | Routes                                                                                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Health                  | `GET /api/health`                                                                                                                                    |
+| Authentication          | `POST /api/auth/otp/request`, `/api/auth/otp/verify`, `/api/auth/logout`                                                                             |
+| Reports                 | `POST /api/sessions/analyze`; `GET /api/reports`, `/api/reports/:id`; `DELETE /api/reports/:id`                                                      |
+| Scheduling and feedback | `POST /api/sessions/:id/schedule`; `GET /api/mentor-feedback`                                                                                        |
+| Billing                 | `POST /api/billing/caas/initiate`, `/api/billing/caas/verify`; `GET /api/billing/sub/status`; `POST /api/billing/sub/start`, `/api/billing/sub/stop` |
+| SMS                     | `POST /api/sms/send`, `/api/sms/cheat-sheet`; `GET /api/sms/logs`                                                                                    |
+| AI questions            | `GET /api/ai/status`; `POST /api/ai/interview/plan`, `/api/ai/ielts/plan`                                                                            |
+| Cohorts                 | `GET /api/cohorts`; `POST /api/cohorts`, `/api/cohorts/:id/invite`; `GET /api/cohorts/:id/leaderboard`                                               |
+| Simulator               | `POST /api/simulator/charge`                                                                                                                         |
+| Webhook logs            | `GET /api/webhooks/logs`                                                                                                                             |
 
 ## Configuration
 
 All secrets and endpoints belong in `pitchmirror-pro/server/.env`.
 
-| Variable | Purpose |
-|---|---|
-| `PORT` | API port; defaults to `4000` |
-| `NODE_ENV` | Set to `production` to mark the JWT cookie `Secure` |
-| `JWT_SECRET` | Required cookie-signing secret |
-| `APPLINK_APP_ID`, `APPLINK_PASSWORD` | Required AppLink credentials; use placeholders in mock mode |
-| `APPLINK_MODE` | `mock` by default; `live` enables configured carrier calls |
-| `APPLINK_OTP_REQUEST_URL`, `APPLINK_OTP_VERIFY_URL` | SIM-binding OTP endpoints |
-| `APPLINK_SMS_SEND_URL` | SMS send endpoint |
-| `APPLINK_USSD_SEND_URL` | USSD send endpoint |
-| `APPLINK_SUBSCRIPTION_SEND_URL` | Subscription register/unregister endpoint |
-| `APPLINK_SUBSCRIPTION_QUERY_BASE_URL` | Optional base-size endpoint |
-| `APPLINK_SUBSCRIPTION_CHARGING_INFO_URL` | Optional subscription charging-info endpoint |
-| `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_OTP_VERIFY_URL` | CaaS endpoints; configure both or neither |
-| `APPLINK_CAAS_BALANCE_URL` | Optional balance endpoint; confirm provisioning first |
-| `DB_PATH` | Optional SQLite database path; defaults to `server/data/pitchmirror.db` when run from `server/` |
-| `OPENROUTER_API_KEY` | Optional key for AI question generation |
-| `OPENROUTER_MODELS` | Optional comma-separated model IDs; otherwise the server’s configured defaults are used |
-| `OPENROUTER_BASE_URL` | Optional OpenRouter API base URL |
-| `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME` | Optional OpenRouter attribution headers |
+| Variable                                                | Purpose                                                                                         |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `PORT`                                                  | API port; defaults to `4000`                                                                    |
+| `NODE_ENV`                                              | Set to `production` to mark the JWT cookie `Secure`                                             |
+| `JWT_SECRET`                                            | Required cookie-signing secret                                                                  |
+| `APPLINK_APP_ID`, `APPLINK_PASSWORD`                    | Required AppLink credentials; use placeholders in mock mode                                     |
+| `APPLINK_MODE`                                          | `mock` by default; `live` enables configured carrier calls                                      |
+| `APPLINK_OTP_REQUEST_URL`, `APPLINK_OTP_VERIFY_URL`     | SIM-binding OTP endpoints                                                                       |
+| `APPLINK_SMS_SEND_URL`                                  | SMS send endpoint                                                                               |
+| `APPLINK_USSD_SEND_URL`                                 | USSD send endpoint                                                                              |
+| `APPLINK_SUBSCRIPTION_SEND_URL`                         | Subscription register/unregister endpoint                                                       |
+| `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`                   | Optional base-size endpoint                                                                     |
+| `APPLINK_SUBSCRIPTION_CHARGING_INFO_URL`                | Optional subscription charging-info endpoint                                                    |
+| `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_OTP_VERIFY_URL` | CaaS endpoints; configure both or neither                                                       |
+| `APPLINK_CAAS_BALANCE_URL`                              | Optional balance endpoint; confirm provisioning first                                           |
+| `DB_PATH`                                               | Optional SQLite database path; defaults to `server/data/pitchmirror.db` when run from `server/` |
+| `OPENROUTER_API_KEY`                                    | Optional key for AI question generation                                                         |
+| `OPENROUTER_MODELS`                                     | Optional comma-separated model IDs; otherwise the server’s configured defaults are used         |
+| `OPENROUTER_BASE_URL`                                   | Optional OpenRouter API base URL                                                                |
+| `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`            | Optional OpenRouter attribution headers                                                         |
 
 `GEMINI_API_KEY` and `GEMINI_MODEL` remain in configuration but are not used by the current scoring or question-generation flow.
 
