@@ -287,11 +287,10 @@ export function ProgressScreen() {
             />
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-soft">
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-soft">
             <span className="flex items-center gap-1.5">
               <ShieldCheck size={13} className="text-accent" /> Evaluated locally · MediaPipe + audio VAD
             </span>
-            <span className="metric">share code {shareCode}</span>
           </div>
         </Card>
 

@@ -853,7 +853,7 @@ export function ArenaRunner({ arena }: Props) {
               />
               <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
                 {visionState === "on" ? (
-                  <span className="metric rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-semibold text-ink">
+                  <span className="metric rounded-full bg-white/85 px-3 py-1 text-[11px] font-semibold text-ink">
                     Gaze {live.eyeContact}% · Posture {live.posture}%
                   </span>
                 ) : null}
@@ -861,13 +861,13 @@ export function ArenaRunner({ arena }: Props) {
                   type="button"
                   onClick={toggleOverlay}
                   className={cn(
-                    "flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm transition",
+                    "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold shadow-sm transition",
                     overlayOn
                       ? "bg-accent text-white"
                       : "bg-white/85 text-ink hover:bg-white",
                   )}
                 >
-                  {overlayOn ? <Eye size={12} /> : <EyeOff size={12} />}
+                  {overlayOn ? <Eye size={13} /> : <EyeOff size={13} />}
                   {overlayOn ? "Overlay on" : "Overlay off"}
                 </button>
               </div>
@@ -1110,14 +1110,14 @@ export function ArenaRunner({ arena }: Props) {
                     type="button"
                     onClick={toggleOverlay}
                     className={cn(
-                      "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold shadow-sm transition",
+                      "flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold shadow-sm transition",
                       overlayOn
                         ? "bg-accent text-white"
                         : "bg-white/85 text-ink hover:bg-white",
                     )}
                     title="Toggle MediaPipe landmark & posture overlay"
                   >
-                    {overlayOn ? <Eye size={11} /> : <EyeOff size={11} />}
+                    {overlayOn ? <Eye size={12} /> : <EyeOff size={12} />}
                     {overlayOn ? "Overlay on" : "Overlay off"}
                   </button>
                 ) : null}
