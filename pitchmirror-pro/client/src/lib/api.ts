@@ -54,6 +54,8 @@ interface ServerReport {
   analysis: unknown;
 }
 
+export type IeltsBand = "5" | "5.5" | "6" | "6.5" | "7" | "7.5" | "8" | "8.5" | "9";
+
 export const api = {
   async online(): Promise<boolean> {
     const res = await call<{ ok?: boolean }>("/api/health");
@@ -221,7 +223,7 @@ export const api = {
     }, { timeoutMs: 90000 });
   },
 
-  generateIeltsPlan(context: string, band: "6" | "7" | "8") {
+  generateIeltsPlan(context: string, band: IeltsBand) {
     return call<
       ApplinkResponse & {
         plan?: {
