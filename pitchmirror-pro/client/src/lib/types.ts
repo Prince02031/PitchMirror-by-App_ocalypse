@@ -7,6 +7,8 @@ export interface TimelinePin {
   type: PinType;
   label: string;
   good?: boolean;
+  durationSec?: number;
+  severity?: number;
 }
 
 export interface VisionMetrics {

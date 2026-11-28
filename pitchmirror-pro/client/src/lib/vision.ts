@@ -215,6 +215,8 @@ export async function startVision(
   let badPostureStartSec = 0;
   let badPostureLogged = false;
   let lastPosturePinSec = -99;
+  let tiltStartSec = 0;
+  let tiltLogged = false;
   let gestureActive = false;
   let gestureCount = 0;
 
@@ -849,6 +851,8 @@ export async function startVision(
             label: faceDetected
               ? `Looked away from lens (${dur.toFixed(1)}s)`
               : `Face out of frame (${dur.toFixed(1)}s)`,
+            durationSec: dur,
+            severity: 60,
           });
         }
       } else if (frameGaze >= 60) {
@@ -856,22 +860,44 @@ export async function startVision(
         awayLogged = false;
       }
 
-      // Posture timeline pin when posture stays low for >= 2.5s
-      if (framePosture < 58) {
+      // Posture timeline pin when posture stays low for >= 2s
+      if (framePosture < 62) {
         if (badPostureStartSec === 0) badPostureStartSec = sessionSec;
         const dur = sessionSec - badPostureStartSec;
-        if (!badPostureLogged && dur >= 2.5 && sessionSec - lastPosturePinSec >= 10) {
+        if (!badPostureLogged && dur >= 2 && sessionSec - lastPosturePinSec >= 8) {
           badPostureLogged = true;
           lastPosturePinSec = sessionSec;
           onEvent({
             sec: Math.max(1, Math.round(badPostureStartSec)),
             type: "posture",
             label: `${postureReason} (${dur.toFixed(1)}s)`,
+            durationSec: dur,
+            severity: 50,
           });
         }
-      } else if (framePosture >= 72) {
+      } else if (framePosture >= 75) {
         badPostureStartSec = 0;
         badPostureLogged = false;
+      }
+
+      // Explicit head-tilt pin: separate from general posture so a lean is named.
+      if (faceDetected && rollDeg >= 15) {
+        if (tiltStartSec === 0) tiltStartSec = sessionSec;
+        const dur = sessionSec - tiltStartSec;
+        if (!tiltLogged && dur >= 1.5 && sessionSec - lastPosturePinSec >= 8) {
+          tiltLogged = true;
+          lastPosturePinSec = sessionSec;
+          onEvent({
+            sec: Math.max(1, Math.round(tiltStartSec)),
+            type: "posture",
+            label: `Head tilted ${Math.round(rollDeg)}°`,
+            durationSec: dur,
+            severity: 55,
+          });
+        }
+      } else if (rollDeg < 10) {
+        tiltStartSec = 0;
+        tiltLogged = false;
       }
 
       // Open hand gestures
@@ -884,6 +910,7 @@ export async function startVision(
             type: "gesture",
             label: "Open gesture detected",
             good: true,
+            severity: 10,
           });
         }
       }
@@ -893,6 +920,8 @@ export async function startVision(
       awayLogged = false;
       badPostureStartSec = 0;
       badPostureLogged = false;
+      tiltStartSec = 0;
+      tiltLogged = false;
     }
 
     drawOverlay(

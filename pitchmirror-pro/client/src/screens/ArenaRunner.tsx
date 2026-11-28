@@ -38,6 +38,7 @@ import { analyseWithRules, starSnapshot, type StageCapture } from "../lib/rules"
 import { api } from "../lib/api";
 import { createRecorder, saveVideo, type RecorderHandle } from "../lib/recorder";
 import { startSpeech, browserSpeechSupported, type SpeechHandle } from "../lib/speech";
+import { fillerPins, mergePins, pausePins, type TimedSegment } from "../lib/pins";
 import { startVision, type LiveMetrics, type VisionHandle } from "../lib/vision";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
@@ -150,6 +151,7 @@ export function ArenaRunner({ arena }: Props) {
   const speechMsRef = useRef(0);
   const pauseStartRef = useRef(0);
   const pausesRef = useRef<{ sec: number; len: number }[]>([]);
+  const speechSegmentsRef = useRef<TimedSegment[]>([]);
   const pinsRef = useRef<TimelinePin[]>([]);
   const liveRef = useRef<LiveMetrics>({ eyeContact: 0, posture: 0, gestures: 0, fidget: 0 });
   const wpmRef = useRef(0);
@@ -456,14 +458,11 @@ export function ArenaRunner({ arena }: Props) {
         });
       }
     }
-    const pins = [
+    const pins = mergePins([
       ...pinsRef.current,
-      ...pauses.map((pause) => ({
-        sec: pause.sec,
-        type: "pause" as const,
-        label: `${pause.len.toFixed(1)}s hesitation pause`,
-      })),
-    ].filter((pin, index, all) => all.findIndex((p) => p.sec === pin.sec && p.type === pin.type) === index);
+      ...pausePins(pauses),
+      ...fillerPins(speechSegmentsRef.current),
+    ]);
 
     const visionOn = visionState === "on" || Boolean(visionRef.current);
     const visionSummary = visionRef.current?.getSummary() ?? liveRef.current;
@@ -572,6 +571,7 @@ export function ArenaRunner({ arena }: Props) {
     setTranscript("");
     pausesRef.current = [];
     pinsRef.current = [];
+    speechSegmentsRef.current = [];
     responseMsRef.current = 0;
     totalPausedMsRef.current = 0;
     pausedRef.current = false;
@@ -581,10 +581,30 @@ export function ArenaRunner({ arena }: Props) {
     overallStartRef.current = Date.now();
 
     if (browserSpeechSupported()) {
-      const speech = startSpeech((text) => {
-        transcriptRef.current = text;
-        setTranscript(text);
-      });
+      const speech = startSpeech(
+        (text) => {
+          transcriptRef.current = text;
+          setTranscript(text);
+        },
+        {
+          onSegment: (segment) => {
+            if (currentStageRef.current?.kind !== "response") return;
+            const startSec = Math.max(
+              1,
+              (segment.startMs - overallStartRef.current - totalPausedMsRef.current) / 1000,
+            );
+            const endSec = Math.max(
+              startSec + 0.4,
+              (segment.endMs - overallStartRef.current - totalPausedMsRef.current) / 1000,
+            );
+            speechSegmentsRef.current.push({
+              text: segment.text,
+              startSec,
+              endSec,
+            });
+          },
+        },
+      );
       if (speech.supported) {
         speechRef.current = speech;
         setSpeechOn(true);

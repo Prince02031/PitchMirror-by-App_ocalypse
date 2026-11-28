@@ -3,6 +3,7 @@ import { withUser, type AuthedRequest } from "../auth.js";
 import { config } from "../config.js";
 import { applink } from "../applink/client.js";
 import { db, logSms, logWebhook, type ReportRow } from "../db/index.js";
+import { buildCheatSheetMessage, type CheatSheetReport } from "../cheatSheet.js";
 
 export const smsRouter = Router();
 
@@ -67,9 +68,11 @@ smsRouter.post("/cheat-sheet", withUser, async (req, res) => {
     res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
     return;
   }
-  const report = JSON.parse(row.report_json) as { analysis?: { topFixes?: string[] } };
-  const fixes = report.analysis?.topFixes ?? [];
-  const message = `[PitchMirror SMS] ${fixes.slice(0, 2).join(" ") || "Hold steady lens gaze and pace 135-155 WPM."}`.slice(0, 300);
+  const report = {
+    ...(JSON.parse(row.report_json) as CheatSheetReport),
+    unlocked: row.unlocked === 1,
+  } as CheatSheetReport;
+  const message = buildCheatSheetMessage(report);
 
   if (config.mode === "live") {
     try {
