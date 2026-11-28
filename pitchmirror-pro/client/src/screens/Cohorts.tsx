@@ -15,7 +15,7 @@ import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { Candidate, Mode } from "../lib/types";
 
-const TRACKS: Mode[] = ["thesis", "job", "ielts", "pitch"];
+const TRACKS: Mode[] = ["job", "ielts", "pitch"];
 
 export function CohortsScreen() {
   const cohorts = useStore((s) => s.cohorts);
@@ -27,13 +27,13 @@ export function CohortsScreen() {
   const addSms = useStore((s) => s.addSms);
 
   const [org, setOrg] = useState("BRAC University — Dept of CSE");
-  const [track, setTrack] = useState<Mode>("thesis");
+  const [track, setTrack] = useState<Mode>("job");
   const [prompt, setPrompt] = useState(
     "Explain your approach to mitigating class imbalance in Bengali sentiment classification without synthetic oversampling.",
   );
   const [consent, setConsent] = useState(false);
   const [search, setSearch] = useState("");
-  const [filterTrack, setFilterTrack] = useState<"all" | Mode>("thesis");
+  const [filterTrack, setFilterTrack] = useState<"all" | Mode>("all");
   const [sortKey, setSortKey] = useState<"readiness" | "wpm" | "gaze" | "fillers">("readiness");
   const [selected, setSelected] = useState<Candidate | null>(null);
   const [toast, setToast] = useState<string | null>(null);

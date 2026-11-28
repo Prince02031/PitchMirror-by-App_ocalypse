@@ -1,4 +1,4 @@
-export type Mode = "thesis" | "job" | "ielts" | "pitch" | "custom";
+export type Mode = "job" | "ielts" | "pitch" | "custom";
 
 export type PinType = "gaze" | "pause" | "gesture" | "filler" | "posture";
 

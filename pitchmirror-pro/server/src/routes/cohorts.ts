@@ -4,7 +4,7 @@ import { db, logSms, logWebhook, randomId } from "../db/index.js";
 
 export const cohortsRouter = Router();
 
-const TRACKS = ["thesis", "job", "ielts", "pitch", "custom"];
+const TRACKS = ["job", "ielts", "pitch", "custom"];
 
 interface CohortRow {
   id: string;
@@ -53,7 +53,7 @@ cohortsRouter.post("/", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
   const org = String(req.body?.org ?? "").trim();
   const prompt = String(req.body?.prompt ?? "").trim();
-  const track = TRACKS.includes(req.body?.track) ? String(req.body.track) : "thesis";
+  const track = TRACKS.includes(req.body?.track) ? String(req.body.track) : "job";
   if (!org || !prompt) {
     res.json({ statusCode: "E1312", statusDetail: "org and prompt are required." });
     return;

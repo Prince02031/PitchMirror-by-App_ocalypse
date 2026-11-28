@@ -302,7 +302,7 @@ export function ProgressScreen() {
               {reminderOn ? "active" : "paused"}
             </Chip>
           </div>
-          <h2 className="mt-1 font-serif text-2xl text-ink">Real viva / interview target</h2>
+          <h2 className="mt-1 font-serif text-2xl text-ink">Real interview target</h2>
           <p className="mt-1 text-[12px] text-muted">
             One SMS reminder, 60 minutes before.
           </p>
@@ -342,7 +342,7 @@ export function ProgressScreen() {
 
           <div className="mt-3 flex items-start justify-between gap-3">
             <div>
-              <p className="text-[13px] font-semibold text-ink">1-hour pre-viva SMS</p>
+              <p className="text-[13px] font-semibold text-ink">1-hour pre-interview SMS</p>
               <p className="text-[11px] text-muted">
                 To {maskMsisdn(account.msisdn)} · {reminderOn ? "active" : "paused"}
               </p>

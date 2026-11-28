@@ -42,15 +42,10 @@ export function buildAnalysis(
           "Why do you think that experience is common for first-time users?",
           "How would you redesign it if you had one week?",
         ]
-      : mode === "thesis"
-        ? [
-            "What is the strongest threat to the validity of that result?",
-            "Which design decision would you reverse with more time?",
-          ]
-        : [
-            "What would you do differently if the result had not appeared?",
-            "How did you measure the impact, and who disagreed with it?",
-          ];
+      : [
+          "What would you do differently if the result had not appeared?",
+          "How did you measure the impact, and who disagreed with it?",
+        ];
 
   const band = clamp(Math.round((3.5 + readiness * 0.05) * 2) / 2, 4, 9);
 
@@ -62,7 +57,7 @@ export function buildAnalysis(
     transcript:
       mode === "ielts"
         ? `The piece of technology I find most difficult to use is one I depend on every day. ${excerpt}. It looks simple at first, but the small repeated interactions are what frustrate me.`
-        : `Let me address that directly. ${excerpt}. I focused on the problem first, then the method, and finally the measurable result, because that is the order a strict committee evaluates.`,
+        : `Let me address that directly. ${excerpt}. I focused on the problem first, then the method, and finally the measurable result, because that is the order a strict interviewer evaluates.`,
     wpm: metrics.wpm,
     starScore: {
       situation: Math.min(9, Math.max(1, Math.round(readiness / 11))),
@@ -82,11 +77,9 @@ export function buildAnalysis(
         : undefined,
     timelinePins: pins.slice().sort((a, b) => a.sec - b.sec),
     sayThisInstead:
-      mode === "thesis"
-        ? `To frame it precisely: ${excerpt}. Our method addresses the constraint directly, and the evaluation shows a measurable improvement over the baseline.`
-        : mode === "ielts"
-          ? `What makes it genuinely difficult is not the interface itself, but the fact that its structure keeps shifting, and that inconsistency costs users time.`
-          : `The situation was clear, my task was to reverse it, I rebuilt onboarding into three guided steps, and the result was a material lift in week-one retention.`,
+      mode === "ielts"
+        ? `What makes it genuinely difficult is not the interface itself, but the fact that its structure keeps shifting, and that inconsistency costs users time.`
+        : `The situation was clear, my task was to reverse it, I rebuilt onboarding into three guided steps, and the result was a material lift in week-one retention.`,
     topFixes: fixes.slice(0, 4),
     followUpQuestions: followUps,
     engine: "on-device",

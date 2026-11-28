@@ -145,7 +145,6 @@ const USSD_ROOT_MENU =
   "PitchMirror\n1. My Top 3 Fixes\n2. Quick Prompt\n3. Prep Pass (BDT 15/wk)\n0. Exit";
 
 const USSD_PROMPTS = [
-  "Thesis: State your core contribution and 1 limitation in 60s.",
   "Interview (STAR): Describe a tough bug or conflict you led to resolution.",
   "IELTS Part 2: Describe a skill you learned outside school and why it matters.",
 ];

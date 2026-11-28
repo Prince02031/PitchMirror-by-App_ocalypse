@@ -104,4 +104,4 @@ Camera ─────► MediaPipe Holistic ─► gaze / head tilt / posture /
 
 - No cloud speech or vision service, no new dependency.
 - No readme change; this file is the presentation-facing record.
-- Thesis, Job and IELTS use the same pin pipeline.
+- Job and IELTS use the same pin pipeline.

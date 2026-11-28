@@ -83,7 +83,7 @@ export const useStore = create<State>()(
       targetAt: Date.now() + 4 * 24 * 60 * 60 * 1000 + 18 * 60 * 60 * 1000,
       reminderOn: true,
       online: false,
-      lastMode: "thesis",
+      lastMode: "job",
       draftPrompt: "",
       activeCohortId: "cohort-demo",
 
@@ -198,6 +198,19 @@ export const useStore = create<State>()(
     }),
     {
       name: "pitchmirror-state-v1",
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<State>;
+        return {
+          ...current,
+          ...saved,
+          reports: (saved.reports ?? current.reports).filter((report) => String(report.mode) !== "thesis"),
+          cohorts: (saved.cohorts ?? current.cohorts).filter((cohort) => String(cohort.track) !== "thesis"),
+          candidates: (saved.candidates ?? current.candidates).filter(
+            (candidate) => String(candidate.track) !== "thesis",
+          ),
+          lastMode: String(saved.lastMode) === "thesis" ? "job" : saved.lastMode ?? current.lastMode,
+        };
+      },
       partialize: (state) => {
         const { online, ...rest } = state;
         void online;

@@ -5,7 +5,7 @@ import type { Mode, ReportAnalysis, TimelinePin, VisionMetrics } from "../analys
 import { db, randomId, subscriptionActive, type ReportRow } from "../db/index.js";
 export const sessionsRouter = Router();
 
-const MODES: Mode[] = ["thesis", "job", "ielts", "pitch", "custom"];
+const MODES: Mode[] = ["job", "ielts", "pitch", "custom"];
 
 function redactLockedAnalysis(analysis: Record<string, unknown>): Record<string, unknown> {
   const pins = Array.isArray(analysis.timelinePins) ? analysis.timelinePins : [];
@@ -50,6 +50,11 @@ function serialiseReport(row: ReportRow, unlocked: boolean): Record<string, unkn
 sessionsRouter.post("/analyze", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
   const body = req.body ?? {};
+  const requestedMode = String(body.mode ?? "");
+  if (requestedMode === "thesis") {
+    res.status(400).json({ statusCode: "E1312", statusDetail: "This arena is no longer available." });
+    return;
+  }
   const mode = MODES.includes(body.mode) ? (body.mode as Mode) : "custom";
   const prompt = String(body.prompt ?? "").slice(0, 2000);
   const metrics = (body.metrics ?? {}) as VisionMetrics;
@@ -115,7 +120,7 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
 sessionsRouter.get("/reports", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
   const rows = db
-    .prepare("SELECT * FROM reports WHERE user_id = ? ORDER BY created_at DESC LIMIT 50")
+    .prepare("SELECT * FROM reports WHERE user_id = ? AND mode != 'thesis' ORDER BY created_at DESC LIMIT 50")
     .all(user.id) as ReportRow[];
   const active = subscriptionActive(user);
   res.json({
@@ -130,6 +135,16 @@ sessionsRouter.get("/reports/:id", withUser, (req, res) => {
     | ReportRow
     | undefined;
   if (!row || row.user_id !== user.id) {
+    res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
+    return;
+  }
+  let removedArena = false;
+  try {
+    removedArena = (JSON.parse(row.report_json) as { mode?: string }).mode === "thesis";
+  } catch {
+    removedArena = false;
+  }
+  if (removedArena) {
     res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
     return;
   }

@@ -692,7 +692,7 @@ export function PracticeScreen() {
           onChange={(event) => setPromptDraft(event.target.value)}
           rows={4}
           className="input resize-none"
-          placeholder="Paste a question, thesis abstract or job description…"
+          placeholder="Paste a question, abstract or job description…"
         />
         <div className="mt-4 flex items-center justify-between gap-3">
           <button onClick={() => setPromptOpen(false)} className="btn-ghost px-4 py-2 text-[13px]">

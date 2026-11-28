@@ -319,16 +319,16 @@ db.prepare(
   "cohort-demo",
   "BRAC University",
   "BRAC University — Dept of CSE",
-  "Explain your approach to mitigating class imbalance in Bengali sentiment classification without synthetic oversampling.",
-  "thesis",
+  "Describe a project you owned end to end. Cover the situation, your actions, and the measurable result.",
+  "job",
   "brac-cse499-defense-2025",
   42,
   31,
 );
 
 const seedCandidates: Array<[string, string, string, number, number, number, number, number]> = [
-  ["c1", "tel:8801911000402", "thesis", 84, 152, 1, 7.5, 88],
-  ["c2", "tel:8801988000120", "thesis", 68, 178, 6, 6.5, 82],
+  ["c1", "tel:8801911000402", "job", 84, 152, 1, 7.5, 88],
+  ["c2", "tel:8801988000120", "job", 68, 178, 6, 6.5, 82],
   ["c3", "tel:8801401000891", "job", 79, 145, 2, 7.0, 91],
   ["c4", "tel:8801934000552", "ielts", 62, 132, 8, 6.0, 74],
   ["c5", "tel:8801422000776", "pitch", 88, 160, 0, 8.0, 95],
@@ -338,5 +338,9 @@ const insertCandidate = db.prepare(
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'cohort-demo')`,
 );
 for (const candidate of seedCandidates) insertCandidate.run(...candidate);
+
+// Retire the removed Thesis track from existing demo rows without deleting history.
+db.prepare("UPDATE cohorts SET track = 'job' WHERE track = 'thesis'").run();
+db.prepare("UPDATE candidates SET track = 'job' WHERE track = 'thesis'").run();
 
 export const dbFile = dbPath;

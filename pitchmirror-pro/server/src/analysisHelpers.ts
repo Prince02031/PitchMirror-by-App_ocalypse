@@ -1,4 +1,4 @@
-export type Mode = "thesis" | "job" | "ielts" | "pitch" | "custom";
+export type Mode = "job" | "ielts" | "pitch" | "custom";
 
 export interface TimelinePin {
   sec: number;
@@ -46,10 +46,6 @@ export function clamp(value: number, min: number, max: number): number {
 }
 
 export const MODE_META: Record<Mode, { target: number; cue: string }> = {
-  thesis: {
-    target: 90,
-    cue: "Defend your methodology, limitations and contribution in a strict academic viva.",
-  },
   job: {
     target: 60,
     cue: "Walk the interviewer through a high-impact project using STAR and measurable outcomes.",
