@@ -15,7 +15,9 @@ const InterviewRequest = z.object({
 
 const IeltsRequest = z.object({
   context: z.string().trim().min(10).max(2000),
-  band: z.enum(["6", "7", "8"]).optional(),
+  band: z
+    .enum(["5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9"])
+    .optional(),
 });
 
 // In-memory rate limit; no chat or plan history is stored.
@@ -140,7 +142,7 @@ aiRouter.post("/ielts/plan", withUser, async (req, res) => {
   if (!parsed.success) {
     res.json({
       statusCode: "E1312",
-      statusDetail: "Context must be 10–2000 characters and band must be 6, 7 or 8.",
+      statusDetail: "Context must be 10–2000 characters and band must be between 5 and 9 in 0.5 steps.",
       fallback: true,
     });
     return;

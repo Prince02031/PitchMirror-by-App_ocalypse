@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  ChevronDown,
   Loader2,
   RefreshCw,
   Send,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { Chip } from "../components/ui";
 import type { ArenaStage } from "../lib/arenas";
-import { api } from "../lib/api";
+import { api, type IeltsBand } from "../lib/api";
 import { cn } from "../lib/format";
 
 type Mode = "interview" | "ielts";
@@ -55,25 +56,19 @@ const COPY = {
   },
 } as const;
 
-const TONES = {
-  interview: [
-    { value: "supportive", label: "supportive" },
-    { value: "standard", label: "standard" },
-    { value: "strict", label: "strict" },
-  ],
-  ielts: [
-    { value: "6", label: "Band 6" },
-    { value: "7", label: "Band 7" },
-    { value: "8", label: "Band 8" },
-  ],
-} as const;
+const TONES = [
+  { value: "supportive", label: "supportive" },
+  { value: "standard", label: "standard" },
+  { value: "strict", label: "strict" },
+] as const;
+
+const IELTS_BANDS: IeltsBand[] = ["5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9"];
 
 export function AiArenaChat({ mode, onUse, onPredefined, onCancel }: Props) {
   const copy = COPY[mode];
-  const tones = TONES[mode];
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [context, setContext] = useState("");
-  const [tone, setTone] = useState<string>(tones[1].value);
+  const [tone, setTone] = useState<string>(mode === "interview" ? "standard" : "7");
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<{ stages: ArenaStage[]; model: string } | null>(null);
@@ -105,7 +100,7 @@ export function AiArenaChat({ mode, onUse, onPredefined, onCancel }: Props) {
             text,
             tone as "standard" | "strict" | "supportive",
           )
-        : await api.generateIeltsPlan(text, tone as "6" | "7" | "8");
+        : await api.generateIeltsPlan(text, tone as IeltsBand);
     setBusy(false);
     if (response?.statusCode === "S1000" && response.plan) {
       const stages = response.plan.stages as unknown as ArenaStage[];
@@ -160,7 +155,6 @@ export function AiArenaChat({ mode, onUse, onPredefined, onCancel }: Props) {
             <Sparkles size={13} /> AI-generated questions
           </Chip>
           <Chip>{copy.scope}</Chip>
-          <Chip>questions only</Chip>
         </div>
         <button onClick={onPredefined} className="text-[12px] font-semibold text-muted hover:text-ink">
           Use predefined instead
@@ -275,21 +269,38 @@ export function AiArenaChat({ mode, onUse, onPredefined, onCancel }: Props) {
               <span className="text-[10px] font-semibold uppercase tracking-wider text-soft">
                 {copy.toneQuestion}
               </span>
-              {tones.map((option) => (
-                <button
-                  key={option.value}
-                  onClick={() => setTone(option.value)}
-                  className={cn(
-                    "rounded-full px-2.5 py-1 text-[10px] font-semibold transition",
-                    tone === option.value
-                      ? "bg-primary text-white"
-                      : "bg-surface-3 text-muted hover:text-ink",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-              <span className="text-[10px] text-soft">no chat history saved</span>
+              {mode === "interview" ? (
+                TONES.map((option) => (
+                  <button
+                    key={option.value}
+                    onClick={() => setTone(option.value)}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[10px] font-semibold transition",
+                      tone === option.value
+                        ? "bg-primary text-white"
+                        : "bg-surface-3 text-muted hover:text-ink",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))
+              ) : (
+                <span className="relative inline-flex items-center">
+                  <select
+                    value={tone}
+                    onChange={(event) => setTone(event.target.value)}
+                    aria-label="Target IELTS band"
+                    className="appearance-none rounded-full bg-surface-3 py-1 pl-3 pr-7 text-[11px] font-bold text-ink outline-none transition focus:ring-2 focus:ring-primary/30"
+                  >
+                    {IELTS_BANDS.map((band) => (
+                      <option key={band} value={band}>
+                        Band {band}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={12} className="pointer-events-none absolute right-2 text-muted" />
+                </span>
+              )}
             </div>
             <button
               onClick={() => void generate()}

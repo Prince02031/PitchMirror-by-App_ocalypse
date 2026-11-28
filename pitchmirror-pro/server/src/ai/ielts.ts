@@ -30,7 +30,7 @@ Rules:
 - Part 1: exactly 4 short everyday questions on 4 different familiar topics.
 - Part 2: one cue card starting "Describe ..." plus exactly 4 short bullet points a candidate must cover.
 - Part 3: exactly 3 abstract discussion questions linked to the Part 2 topic.
-- Examiner English, natural and neutral. Match the target band: band 6 simple and concrete, band 7 clear abstraction, band 8 nuanced and evaluative.
+- Examiner English, natural and neutral. Match the target band from 5 to 9 in half-band steps: lower bands need simpler, concrete questions; higher bands need more abstract, evaluative prompts.
 - No personal data requests. No yes/no questions. No multi-part Part 1 questions.
 - Return JSON only, matching:
 {"part1":[{"topic":"Hometown","prompt":"..."}],"part2":{"topic":"...","prompt":"Describe ...","bullets":["what it is","when ...","why ...","how you feel"]},"part3":[{"topic":"Society","prompt":"..."}]}
