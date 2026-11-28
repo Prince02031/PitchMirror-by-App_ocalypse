@@ -210,21 +210,6 @@ export const applink = {
       sourceAddress: toTelAddress(sourceAddress),
     });
   },
-  sendUssd(input: {
-    sessionId: string;
-    destinationAddress: string;
-    message: string;
-    ussdOperation: "mt-init" | "mt-cont" | "mt-fin";
-  }) {
-    return post("ussdSend", {
-      version: "1.0",
-      sessionId: String(input.sessionId),
-      destinationAddress: toTelAddress(input.destinationAddress),
-      message: String(input.message).replace(/[^\x20-\x7E\n]/g, "").slice(0, 160),
-      ussdOperation: input.ussdOperation,
-      encoding: "440",
-    });
-  },
   queryBalance(subscriberId: string) {
     return post("caasBalance", {
       subscriberId: toTelAddress(subscriberId),

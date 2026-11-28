@@ -58,6 +58,16 @@ export function ProgressScreen() {
   >([]);
   const subscriptionActionRef = useRef(0);
 
+  const latestStoredReport = useMemo(() => {
+    const ordered = reports.slice().sort((a, b) => a.createdAt - b.createdAt);
+    return ordered[ordered.length - 1];
+  }, [reports]);
+  const activeShareCode = latestStoredReport?.shareCode ?? "";
+  const shareCode = (
+    activeShareCode ||
+    (latestStoredReport?.id ?? "pitch-demo").replace(/[^a-z0-9]/gi, "").slice(-12)
+  ).toUpperCase();
+
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -79,7 +89,7 @@ export function ProgressScreen() {
         );
       }
     });
-    void api.mentorFeedback().then((response) => {
+    void api.mentorFeedback(activeShareCode || undefined).then((response) => {
       if (response?.statusCode === "S1000") {
         setMentorTips(
           response.feedback.map((entry) => ({
@@ -91,7 +101,7 @@ export function ProgressScreen() {
         );
       }
     });
-  }, [upsertReports, syncSubscription]);
+  }, [activeShareCode, upsertReports, syncSubscription]);
 
   useEffect(() => {
     if (!toast) return;
@@ -120,7 +130,7 @@ export function ProgressScreen() {
   const mins = Math.floor((remaining % 3600000) / 60000);
   const secs = Math.floor((remaining % 60000) / 1000);
 
-  const shareCode = (last?.shareCode ?? (last?.id ?? "pitch-demo").replace(/[^a-z0-9]/gi, "").slice(-12)).toUpperCase();  const tips = mentorTips;
+  const tips = mentorTips;
 
   const chartData = {
     labels: sorted.map((report) => new Date(report.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
@@ -390,8 +400,8 @@ export function ProgressScreen() {
           </div>
           <h2 className="mt-1 font-serif text-2xl text-ink">Mentor &amp; peer SMS tips</h2>
           <p className="mt-1 text-[12px] text-muted">
-            Advisors text <span className="metric text-ink">PM FEEDBACK [CODE] [MESSAGE]</span>; the MO
-            webhook writes it to the report.
+            Advisors text <span className="metric text-ink">PM FEEDBACK [CODE] [MESSAGE]</span>; tips
+            appear in this card.
           </p>
 
           <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-2/70 p-3">
@@ -486,7 +496,7 @@ export function ProgressScreen() {
                 </button>
               )}
               <span className="metric rounded-full bg-white px-3 py-2 text-[10px] text-muted">
-                *121*4*2# · STOP PM
+                STOP PM
               </span>
             </div>
           </div>
@@ -497,7 +507,7 @@ export function ProgressScreen() {
                 <Timer size={13} className="text-primary" /> Honest zero-lock-in
               </p>
               <p className="mt-1">
-                One tap or carrier USSD stops renewal. No retention survey, no penalty fee.
+                SMS STOP or the dashboard button stops renewal. No retention survey, no penalty fee.
               </p>
             </div>
             <div className="flex items-center justify-between text-[10px] text-soft">

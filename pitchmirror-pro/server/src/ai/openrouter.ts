@@ -85,6 +85,7 @@ async function callModel<T>(
   user: string,
   schema: z.ZodType<T>,
   maxTokens: number,
+  reasoning?: { effort?: "low" | "medium" | "high"; enabled?: boolean },
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -101,6 +102,7 @@ async function callModel<T>(
         model,
         temperature: 0.6,
         max_tokens: maxTokens,
+        ...(reasoning ? { reasoning } : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -131,17 +133,20 @@ export async function generateStructured<T>(
   user: string,
   schema: z.ZodType<T>,
   maxTokens = 700,
+  deadlineMs = 22000,
+  modelLimit = 6,
+  reasoning?: { effort?: "low" | "medium" | "high"; enabled?: boolean },
 ): Promise<{ data: T; model: string }> {
   if (!config.openrouterApiKey) throw new AiUnavailableError([{ model: "-", reason: "No API key" }]);
   const attempts: { model: string; reason: string }[] = [];
-  const deadline = Date.now() + 22000;
+  const deadline = Date.now() + deadlineMs;
   const discovered = await discoverFreeModels().catch((error: unknown) => {
     console.error(
       `[ai] discovery failed: ${error instanceof Error ? error.message : "unknown"}`,
     );
     return [] as string[];
   });
-  const models = [...new Set([...config.openrouterModels, ...discovered])].slice(0, 6);
+  const models = [...new Set([...config.openrouterModels, ...discovered])].slice(0, modelLimit);
   console.log(`[ai] candidate list: ${models.length} models`);
 
   const record = (model: string, reason: string) => {
@@ -155,8 +160,8 @@ export async function generateStructured<T>(
       throw new AiUnavailableError(attempts);
     }
     try {
-      const data = await callModel(model, system, user, schema, maxTokens);
-      console.log(`[ai] plan generated with ${model}`);
+      const data = await callModel(model, system, user, schema, maxTokens, reasoning);
+      console.log(`[ai] structured output via ${model}`);
       return { data, model };
     } catch (error) {
       record(model, error instanceof Error ? error.message.slice(0, 160) : "unknown");

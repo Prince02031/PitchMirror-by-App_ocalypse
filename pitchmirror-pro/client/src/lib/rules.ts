@@ -5,6 +5,7 @@ import type {
   ReportAnalysis,
   RubricScore,
   StageResult,
+  StarEvaluation,
   TimelinePin,
   VisionMetrics,
 } from "./types";
@@ -136,6 +137,144 @@ export function starSnapshot(text: string): Record<keyof typeof STAR_TERMS, bool
   return starPresence(text);
 }
 
+const STAR_BEATS = ["situation", "task", "action", "result"] as const;
+const BEAT_LABELS: Record<(typeof STAR_BEATS)[number], string> = {
+  situation: "Situation",
+  task: "Task",
+  action: "Action",
+  result: "Result",
+};
+
+export function ruleStarEvaluation(transcript: string): StarEvaluation {
+  const text = transcript.trim();
+  const presence = starPresence(text);
+  const numbers = (text.match(NUMBERS) ?? []).length;
+  const beats = {} as Record<(typeof STAR_BEATS)[number], StarEvaluation["situation"]>;
+  for (const beat of STAR_BEATS) {
+    const hits = countTerms(text, STAR_TERMS[beat]);
+    const score = presence[beat]
+      ? clamp(
+          Math.round(5 + hits * 1.5 + (beat === "result" ? Math.min(numbers, 2) : 0)),
+          4,
+          9,
+        )
+      : 2;
+    beats[beat] = { present: presence[beat], score, evidence: "" };
+  }
+  const missing = STAR_BEATS.filter((beat) => !beats[beat].present).map((beat) => BEAT_LABELS[beat]);
+  return {
+    ...beats,
+    starComplete: missing.length === 0,
+    missing,
+    rewrite: "",
+    source: "rules",
+  };
+}
+
+export interface AiStarAnswer {
+  questionId: string;
+  situation: { present: boolean; score: number; evidence: string };
+  task: { present: boolean; score: number; evidence: string };
+  action: { present: boolean; score: number; evidence: string };
+  result: { present: boolean; score: number; evidence: string };
+  rewrite?: string;
+}
+
+export function aiStarToEvaluation(answer: AiStarAnswer): StarEvaluation {
+  const beats = {} as Record<(typeof STAR_BEATS)[number], StarEvaluation["situation"]>;
+  for (const beat of STAR_BEATS) {
+    const source = answer[beat];
+    beats[beat] = {
+      present: Boolean(source.present),
+      score: clamp(Math.round(source.score), 0, 9),
+      evidence: String(source.evidence ?? "").slice(0, 300),
+    };
+  }
+  const missing = STAR_BEATS.filter((beat) => !beats[beat].present).map((beat) => BEAT_LABELS[beat]);
+  return {
+    ...beats,
+    starComplete: missing.length === 0,
+    missing,
+    rewrite: String(answer.rewrite ?? "").slice(0, 400),
+    source: "ai",
+  };
+}
+
+function rubricScoreFromStars(stars: StarEvaluation[]): number {
+  if (stars.length === 0) return 0;
+  const beatAverage =
+    STAR_BEATS.reduce(
+      (total, beat) => total + stars.reduce((sum, star) => sum + star[beat].score, 0) / stars.length,
+      0,
+    ) / STAR_BEATS.length;
+  const completeRatio = stars.filter((star) => star.starComplete).length / stars.length;
+  return clamp(Math.round((beatAverage / 9) * 70 + completeRatio * 30), 0, 100);
+}
+
+/** Replace rule STAR details with AI per-answer scores and recompute the overall view. */
+export function applyInterviewStar(
+  analysis: ReportAnalysis,
+  answers: AiStarAnswer[],
+  model?: string,
+): ReportAnalysis {
+  if (!analysis.stageResults?.length || answers.length === 0) return analysis;
+  const byQuestion = new Map(answers.map((answer) => [answer.questionId, answer]));
+  let merged = 0;
+
+  const stageResults: StageResult[] = analysis.stageResults.map((stage) => {
+    const answer = byQuestion.get(stage.stageId);
+    if (!answer) return stage;
+    merged += 1;
+    const star = aiStarToEvaluation(answer);
+    const average =
+      STAR_BEATS.reduce((total, beat) => total + star[beat].score, 0) / STAR_BEATS.length;
+    return { ...stage, star, score: clamp(Math.round((average / 9) * 100), 0, 100) };
+  });
+
+  const stars = stageResults.map((stage) => stage.star).filter((star): star is StarEvaluation => Boolean(star));
+  if (stars.length === 0 || merged === 0) return analysis;
+  const complete = stars.filter((star) => star.starComplete).length;
+  const averageBeat = Math.round(
+    (STAR_BEATS.reduce(
+      (total, beat) => total + stars.reduce((sum, star) => sum + star[beat].score, 0) / stars.length,
+      0,
+    ) /
+      STAR_BEATS.length) *
+      10,
+  ) / 10;
+  const starScore = {
+    situation: Math.round(stars.reduce((sum, star) => sum + star.situation.score, 0) / stars.length),
+    task: Math.round(stars.reduce((sum, star) => sum + star.task.score, 0) / stars.length),
+    action: Math.round(stars.reduce((sum, star) => sum + star.action.score, 0) / stars.length),
+    result: Math.round(stars.reduce((sum, star) => sum + star.result.score, 0) / stars.length),
+  };
+  const rubricScore = rubricScoreFromStars(stars);
+  const rubricScores = analysis.rubricScores?.map((dimension) =>
+    dimension.id === "star"
+      ? {
+          ...dimension,
+          score: rubricScore,
+          note: `${complete}/${stars.length} answers complete STAR · ${averageBeat}/9 average${
+            model ? ` · ${model}` : ""
+          }`,
+        }
+      : dimension,
+  );
+  const readinessScore = rubricScores
+    ? Math.round(rubricScores.reduce((total, dim) => total + (dim.score * dim.weight) / 100, 0))
+    : analysis.readinessScore;
+
+  return {
+    ...analysis,
+    stageResults,
+    starScore,
+    rubricScores,
+    readinessScore,
+    headlineStat: `${complete}/${stars.length} answers complete STAR · ${analysis.wpm} WPM.`,
+    starEvaluatedBy: "ai",
+  };
+}
+
 export function analyseWithRules(input: RuleInput): ReportAnalysis {  const arena = ARENAS[input.arena];
   const text = input.transcript.trim();
   const words = wordsOf(text);
@@ -153,18 +292,45 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   const rare = new Set(words.filter((word) => word.length >= 8)).size;
   const iCount = countPhrase(text, "i");
   const weCount = countPhrase(text, "we");
-  const star = starPresence(text);
   const delivery = deliveryScore({ ...input.metrics, fillers });
+
+  const responseStages = input.stages.filter((stage) => stage.kind === "response");
+  const responseStars = responseStages.map((stage) => ({
+    stageId: stage.stageId,
+    star: ruleStarEvaluation(stage.transcript),
+  }));
+  const starById = new Map(responseStars.map((entry) => [entry.stageId, entry.star]));
+  const hasStageText = responseStages.some((stage) => wordsOf(stage.transcript).length >= 8);
+  const starsForOverall =
+    responseStars.length > 0 && hasStageText
+      ? responseStars.map((entry) => entry.star)
+      : [ruleStarEvaluation(text)];
+  const completeAnswers = starsForOverall.filter((entry) => entry.starComplete).length;
+  const totalAnswers = starsForOverall.length;
+  const starRubric = rubricScoreFromStars(starsForOverall);
+  const starScoreOverall = {
+    situation: Math.round(
+      starsForOverall.reduce((sum, entry) => sum + entry.situation.score, 0) / totalAnswers,
+    ),
+    task: Math.round(starsForOverall.reduce((sum, entry) => sum + entry.task.score, 0) / totalAnswers),
+    action: Math.round(
+      starsForOverall.reduce((sum, entry) => sum + entry.action.score, 0) / totalAnswers,
+    ),
+    result: Math.round(starsForOverall.reduce((sum, entry) => sum + entry.result.score, 0) / totalAnswers),
+  };
 
   const scores: RubricScore[] = [];
 
   if (input.arena === "interview") {
-    const starCount = Object.values(star).filter(Boolean).length;
-    const starScore = 22 + starCount * 15 + Math.min(numbers, 3) * 5;
     const ownership = 30 + (iCount / Math.max(1, iCount + weCount)) * 45 + countPhrase(text, "i decided") * 4 + countPhrase(text, "i led") * 4;
     const impact = 28 + numbers * 10 + countTerms(text, STAR_TERMS.result) * 5;
     scores.push(
-      rubricScore(arena, "star", starScore, `${starCount}/4 STAR beats detected in the transcript`),
+      rubricScore(
+        arena,
+        "star",
+        starRubric,
+        `${completeAnswers}/${totalAnswers} answers complete STAR · per-answer detection`,
+      ),
       rubricScore(arena, "ownership", ownership, hasTranscript ? `I-to-we ratio: ${iCount}:${weCount}` : "No transcript — score is an estimate"),
       rubricScore(arena, "impact", impact, `${numbers} measurable value${numbers === 1 ? "" : "s"} mentioned`),
       rubricScore(arena, "delivery", delivery, `${wpm} WPM, ${fillers} fillers, eye ${input.metrics.eyeContact}%`),
@@ -213,6 +379,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
           stageWords === 0
             ? "No transcript captured for this question."
             : `${stageWords} words, ${stageNumbers} metric${stageNumbers === 1 ? "" : "s"}, ${stageFillers} filler${stageFillers === 1 ? "" : "s"}.`,
+        star: input.arena === "interview" ? starById.get(stage.stageId) : undefined,
       };
     });
 
@@ -226,7 +393,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
 
   const headline =
     input.arena === "interview"
-      ? `${Object.values(star).filter(Boolean).length}/4 STAR beats, ${numbers} metrics, ${wpm} WPM.`
+      ? `${completeAnswers}/${totalAnswers} answers complete STAR · ${wpm} WPM.`
       : `Estimated Band ${bandFrom(readiness).toFixed(1)} · ${wpm} WPM · ${input.metrics.pauses.length} pauses.`;
 
   return {
@@ -238,12 +405,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
         : "No transcript was captured. Enable browser speech recognition (Chrome/Edge) or type notes before the next run for content scoring.",
     wpm: wpm || 0,
     starScore: hasTranscript
-      ? {
-          situation: clamp(3 + countTerms(text, STAR_TERMS.situation) * 2 + (star.situation ? 2 : 0), 1, 9),
-          task: clamp(3 + countTerms(text, STAR_TERMS.task) * 2 + (star.task ? 2 : 0), 1, 9),
-          action: clamp(3 + countTerms(text, STAR_TERMS.action) * 2 + (star.action ? 2 : 0), 1, 9),
-          result: clamp(3 + countTerms(text, STAR_TERMS.result) * 2 + Math.min(numbers, 2) * 2, 1, 9),
-        }
+      ? starScoreOverall
       : {
           situation: Math.max(1, Math.min(9, Math.round(readiness / 11))),
           task: Math.max(1, Math.min(9, Math.round(readiness / 12))),
@@ -274,5 +436,6 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
     transcriptSource: hasTranscript ? "browser" : "none",
     confidence: hasTranscript ? "measured" : "estimated",
     fillerCount: fillers,
+    starEvaluatedBy: input.arena === "interview" ? "rules" : undefined,
   };
 }

@@ -5,6 +5,7 @@ import { config } from "../config.js";
 import { AiUnavailableError, discoverFreeModels } from "../ai/openrouter.js";
 import { generateInterviewPlan } from "../ai/interview.js";
 import { generateIeltsPlan } from "../ai/ielts.js";
+import { evaluateInterviewAnswers } from "../ai/evaluate.js";
 
 export const aiRouter = Router();
 
@@ -20,19 +21,32 @@ const IeltsRequest = z.object({
     .optional(),
 });
 
-// In-memory rate limit; no chat or plan history is stored.
-const buckets = new Map<number, number[]>();
-const LIMIT_PER_HOUR = 10;
+const EvaluateAnswerRequest = z.object({
+  questionId: z.string().trim().min(1).max(80),
+  question: z.string().trim().min(3).max(500),
+  transcript: z.string().trim().min(8).max(6000),
+  durationSec: z.number().min(1).max(600).optional(),
+});
 
-function allow(userId: number): boolean {
+const EvaluateRequest = z.object({
+  answers: z.array(EvaluateAnswerRequest).min(1).max(5),
+});
+
+// In-memory rate limit; no chat or plan history is stored.
+const buckets = new Map<string, number[]>();
+const PLAN_LIMIT_PER_HOUR = 10;
+const EVALUATE_LIMIT_PER_HOUR = 30;
+
+function allow(kind: "plan" | "evaluate", userId: number, limit: number): boolean {
+  const key = `${kind}:${userId}`;
   const now = Date.now();
-  const recent = (buckets.get(userId) ?? []).filter((stamp) => now - stamp < 60 * 60 * 1000);
-  if (recent.length >= LIMIT_PER_HOUR) {
-    buckets.set(userId, recent);
+  const recent = (buckets.get(key) ?? []).filter((stamp) => now - stamp < 60 * 60 * 1000);
+  if (recent.length >= limit) {
+    buckets.set(key, recent);
     return false;
   }
   recent.push(now);
-  buckets.set(userId, recent);
+  buckets.set(key, recent);
   return true;
 }
 
@@ -89,10 +103,10 @@ aiRouter.post("/interview/plan", withUser, async (req, res) => {
     });
     return;
   }
-  if (!allow(user.id)) {
+  if (!allow("plan", user.id, PLAN_LIMIT_PER_HOUR)) {
     res.status(429).json({
       statusCode: "E1318",
-      statusDetail: `Free AI plan limit reached (${LIMIT_PER_HOUR} per hour). Use the predefined set.`,
+      statusDetail: `Free AI plan limit reached (${PLAN_LIMIT_PER_HOUR} per hour). Use the predefined set.`,
       fallback: true,
     });
     return;
@@ -128,6 +142,54 @@ aiRouter.post("/interview/plan", withUser, async (req, res) => {
   }
 });
 
+aiRouter.post("/interview/evaluate", withUser, async (req, res) => {
+  const user = (req as AuthedRequest).user;
+  if (!config.openrouterApiKey) {
+    res.json({
+      statusCode: "E1309",
+      statusDetail: "AI STAR evaluation is not configured (OPENROUTER_API_KEY unset).",
+      fallback: true,
+    });
+    return;
+  }
+  const parsed = EvaluateRequest.safeParse(req.body);
+  if (!parsed.success) {
+    res.json({
+      statusCode: "E1312",
+      statusDetail: "Send 1–5 answers with questionId, question and transcript.",
+      fallback: true,
+    });
+    return;
+  }
+  if (!allow("evaluate", user.id, EVALUATE_LIMIT_PER_HOUR)) {
+    res.status(429).json({
+      statusCode: "E1318",
+      statusDetail: `Free AI evaluation limit reached (${EVALUATE_LIMIT_PER_HOUR} per hour). Rule-based STAR is still available.`,
+      fallback: true,
+    });
+    return;
+  }
+
+  try {
+    const evaluation = await evaluateInterviewAnswers(parsed.data.answers);
+    res.json({
+      statusCode: "S1000",
+      model: evaluation.model,
+      evaluation: { answers: evaluation.answers },
+    });
+  } catch (error) {
+    if (error instanceof AiUnavailableError) {
+      unavailable(res, error);
+      return;
+    }
+    res.json({
+      statusCode: "E1601",
+      statusDetail: "AI STAR evaluation failed. Rule-based STAR is still shown.",
+      fallback: true,
+    });
+  }
+});
+
 aiRouter.post("/ielts/plan", withUser, async (req, res) => {
   const user = (req as AuthedRequest).user;
   if (!config.openrouterApiKey) {
@@ -147,10 +209,10 @@ aiRouter.post("/ielts/plan", withUser, async (req, res) => {
     });
     return;
   }
-  if (!allow(user.id)) {
+  if (!allow("plan", user.id, PLAN_LIMIT_PER_HOUR)) {
     res.status(429).json({
       statusCode: "E1318",
-      statusDetail: `Free AI plan limit reached (${LIMIT_PER_HOUR} per hour). Use the predefined set.`,
+      statusDetail: `Free AI plan limit reached (${PLAN_LIMIT_PER_HOUR} per hour). Use the predefined set.`,
       fallback: true,
     });
     return;

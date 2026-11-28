@@ -1,6 +1,8 @@
 # PitchMirror — Build Log & Project Status
 
 > **Scope note:** Thesis Viva was removed from the product. Current arenas are Job Interview and IELTS Speaking only. References to Thesis Viva below describe earlier builds and are kept as history.
+>
+> **Scope note:** USSD was removed because this Applink account has no USSD provisioning. Opt-out runs through SMS `STOP` and the dashboard stop button. USSD references below describe earlier builds and are kept as history.
 
 Last updated: 2026-11-27
 Workspace: `C:\applink\pitchmirror-pro`

@@ -23,6 +23,7 @@ import {
   Timer,
   Users,
   Waves,
+  X,
 } from "lucide-react";
 import { Chip } from "../components/ui";
 import { AiArenaChat } from "./AiArenaChat";
@@ -33,7 +34,7 @@ import {
   type RubricDimension,
 } from "../lib/arenas";
 import { clamp, cn, fmtClock, uid } from "../lib/format";
-import { analyseWithRules, starSnapshot, type StageCapture } from "../lib/rules";
+import { analyseWithRules, applyInterviewStar, aiStarToEvaluation, ruleStarEvaluation, starSnapshot, type AiStarAnswer, type StageCapture } from "../lib/rules";
 import { api } from "../lib/api";
 import { createRecorder, saveVideo, type RecorderHandle } from "../lib/recorder";
 import { startSpeech, browserSpeechSupported, type SpeechHandle } from "../lib/speech";
@@ -41,7 +42,7 @@ import { fillerPins, mergePins, pausePins, type TimedSegment } from "../lib/pins
 import { startVision, type LiveMetrics, type VisionHandle } from "../lib/vision";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
-import type { Mode, SessionReport, TimelinePin, VisionMetrics } from "../lib/types";
+import type { Mode, SessionReport, StarEvaluation, TimelinePin, VisionMetrics } from "../lib/types";
 
 interface Props {
   arena: ArenaId;
@@ -155,6 +156,13 @@ export function ArenaRunner({ arena }: Props) {
   const currentStageRef = useRef<ArenaStage | null>(null);
   const finishingRef = useRef(false);
   const advanceRef = useRef<() => void>(() => undefined);
+  const starRequestsRef = useRef<Set<string>>(new Set());
+  const starPromisesRef = useRef<Map<string, Promise<void>>>(new Map());
+  const aiStarsRef = useRef<Map<string, AiStarAnswer>>(new Map());
+  const starModelRef = useRef<string | null>(null);
+
+  const [answerStars, setAnswerStars] = useState<Record<string, StarEvaluation>>({});
+  const [starLoading, setStarLoading] = useState<Record<string, boolean>>({});
 
   const stages = aiStages ?? definition.stages;
 
@@ -163,7 +171,16 @@ export function ArenaRunner({ arena }: Props) {
   const running = phase === "prep" || phase === "response";
   const ring = 2 * Math.PI * 20;
   const timerProgress = stageDuration > 0 ? 1 - remaining / stageDuration : 0;
-  const starLive = starSnapshot(transcript);
+  const starLive = starSnapshot(transcript.slice(transcriptLenRef.current));
+  const completedResponses =
+    stageIndex > 0 ? stages.slice(0, stageIndex).filter((item) => item.kind === "response") : [];
+  const lastCompletedResponse = completedResponses[completedResponses.length - 1];
+  const lastResponseStar = lastCompletedResponse
+    ? answerStars[lastCompletedResponse.id]
+    : undefined;
+  const lastResponseLoading = lastCompletedResponse
+    ? Boolean(starLoading[lastCompletedResponse.id])
+    : false;
 
   const cleanupMedia = useCallback(() => {
     visionTokenRef.current += 1;
@@ -383,20 +400,67 @@ export function ArenaRunner({ arena }: Props) {
     }
   };
 
+  const evaluateStageStar = (capture: StageCapture) => {
+    if (arena !== "interview" || capture.kind !== "response") return;
+    if (starRequestsRef.current.has(capture.stageId)) return;
+    const wordCount = capture.transcript.trim().split(/\s+/).filter(Boolean).length;
+    const fallback = ruleStarEvaluation(capture.transcript);
+    if (wordCount < 8 || aiEnabled !== true) {
+      setAnswerStars((current) => ({ ...current, [capture.stageId]: fallback }));
+      return;
+    }
+
+    starRequestsRef.current.add(capture.stageId);
+    setStarLoading((current) => ({ ...current, [capture.stageId]: true }));
+    const task = api
+      .evaluateInterview([
+        {
+          questionId: capture.stageId,
+          question: capture.prompt,
+          transcript: capture.transcript,
+          durationSec: capture.durationSec,
+        },
+      ])
+      .then((response) => {
+        const answer = response?.evaluation?.answers?.find(
+          (entry) => entry.questionId === capture.stageId,
+        );
+        if (response?.statusCode === "S1000" && answer) {
+          aiStarsRef.current.set(capture.stageId, answer);
+          if (response.model) starModelRef.current = response.model;
+          setAnswerStars((current) => ({
+            ...current,
+            [capture.stageId]: aiStarToEvaluation(answer),
+          }));
+        } else {
+          setAnswerStars((current) => ({ ...current, [capture.stageId]: fallback }));
+        }
+      })
+      .catch(() => {
+        setAnswerStars((current) => ({ ...current, [capture.stageId]: fallback }));
+      })
+      .finally(() => {
+        setStarLoading((current) => ({ ...current, [capture.stageId]: false }));
+      });
+    starPromisesRef.current.set(capture.stageId, task);
+  };
+
   const captureStage = () => {
     const current = currentStageRef.current;
     if (!current) return;
     const full = transcriptRef.current;
     const delta = full.slice(transcriptLenRef.current);
     transcriptLenRef.current = full.length;
-    capturesRef.current.push({
+    const capture: StageCapture = {
       stageId: current.id,
       title: current.title,
       prompt: current.prompt,
       transcript: delta.trim(),
       durationSec: current.durationSec,
       kind: current.kind,
-    });
+    };
+    capturesRef.current.push(capture);
+    evaluateStageStar(capture);
   };
 
   const enterStage = (index: number) => {
@@ -482,6 +546,8 @@ export function ArenaRunner({ arena }: Props) {
       metrics.fillers = analysis.fillerCount;
     }
 
+    let enrichedAnalysis = analysis;
+
     const localId = uid("r-");
     let videoKey: string | undefined;
     const recorder = recorderRef.current;
@@ -502,6 +568,28 @@ export function ArenaRunner({ arena }: Props) {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
 
+    if (arena === "interview" && aiEnabled === true) {
+      for (const capture of capturesRef.current) {
+        if (capture.kind === "response" && !starRequestsRef.current.has(capture.stageId)) {
+          evaluateStageStar(capture);
+        }
+      }
+    }
+
+    const pendingStars = [...starPromisesRef.current.values()];
+    if (pendingStars.length > 0) {
+      await Promise.race([
+        Promise.allSettled(pendingStars).then(() => undefined),
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 9000);
+        }),
+      ]);
+    }
+    const aiAnswers = [...aiStarsRef.current.values()];
+    if (arena === "interview" && aiAnswers.length > 0) {
+      enrichedAnalysis = applyInterviewStar(analysis, aiAnswers, starModelRef.current ?? undefined);
+    }
+
     const report: SessionReport = {
       id: localId,
       mode: storeMode,
@@ -510,7 +598,7 @@ export function ArenaRunner({ arena }: Props) {
       unlocked: false,
       videoKey,
       metrics,
-      analysis,
+      analysis: enrichedAnalysis,
     };
 
     let finalId = localId;
@@ -519,7 +607,7 @@ export function ArenaRunner({ arena }: Props) {
       prompt: report.prompt,
       metrics,
       pins,
-      analysis,
+      analysis: enrichedAnalysis,
       stages: capturesRef.current,
     });
     if (server?.statusCode === "S1000" && server.report) {
@@ -529,7 +617,7 @@ export function ArenaRunner({ arena }: Props) {
       addReport(report);
     }
     navigate(`/report/${finalId}`);
-  }, [addReport, arena, cleanupMedia, definition.tagline, notes, stages, storeMode, visionState]);
+  }, [addReport, aiEnabled, arena, cleanupMedia, definition.tagline, notes, stages, storeMode, visionState]);
 
   const advanceStage = useCallback(() => {
     if (finishingRef.current) return;
@@ -549,6 +637,12 @@ export function ArenaRunner({ arena }: Props) {
     setError(null);
     finishingRef.current = false;
     capturesRef.current = [];
+    starRequestsRef.current.clear();
+    starPromisesRef.current.clear();
+    aiStarsRef.current.clear();
+    starModelRef.current = null;
+    setAnswerStars({});
+    setStarLoading({});
     transcriptLenRef.current = 0;
     transcriptRef.current = "";
     setTranscript("");
@@ -994,8 +1088,76 @@ export function ArenaRunner({ arena }: Props) {
                 ))}
               </div>
               <p className="mt-2 text-[10px] text-soft">
-                STAR is detected from the browser transcript. Speak the beat explicitly.
+                Keyword cues update as you speak. AI scores the full answer when this question ends.
               </p>
+            </div>
+          ) : null}
+
+          {arena === "interview" && phase === "prep" && lastCompletedResponse ? (
+            <div className="card">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="eyebrow">Last answer STAR</p>
+                  <p className="mt-1 text-[13px] font-semibold text-ink">
+                    {lastCompletedResponse.title}
+                  </p>
+                </div>
+                <Chip
+                  tone={
+                    lastResponseLoading
+                      ? "neutral"
+                      : lastResponseStar?.source === "ai"
+                        ? "good"
+                        : "primary"
+                  }
+                >
+                  {lastResponseLoading ? (
+                    <>
+                      <Loader2 size={11} className="animate-spin" /> scoring
+                    </>
+                  ) : lastResponseStar?.source === "ai" ? (
+                    "AI checked"
+                  ) : (
+                    "keyword estimate"
+                  )}
+                </Chip>
+              </div>
+              {lastResponseLoading ? (
+                <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
+                  <Loader2 size={12} className="animate-spin text-primary" />
+                  Checking situation, task, action and result for that answer.
+                </p>
+              ) : lastResponseStar ? (
+                <>
+                  <div className="mt-2 grid grid-cols-4 gap-2">
+                    {(["situation", "task", "action", "result"] as const).map((beat) => (
+                      <div
+                        key={beat}
+                        title={lastResponseStar[beat].evidence || undefined}
+                        className={cn(
+                          "rounded-lg border px-2 py-1.5 text-center",
+                          lastResponseStar[beat].present
+                            ? "border-accent/40 bg-accent-soft/50"
+                            : "border-line/30 bg-surface-2",
+                        )}
+                      >
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-soft">{beat}</p>
+                        <p className="metric flex items-center justify-center gap-1 text-[11px] font-semibold text-ink">
+                          {lastResponseStar[beat].present ? <Check size={10} className="text-accent" /> : <X size={10} className="text-danger" />}
+                          {lastResponseStar[beat].score}/9
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-muted">
+                    {lastResponseStar.starComplete
+                      ? "All four beats present."
+                      : `Missing: ${lastResponseStar.missing.join(", ")}.`}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-[11px] text-muted">No STAR detail for that answer.</p>
+              )}
             </div>
           ) : null}
 

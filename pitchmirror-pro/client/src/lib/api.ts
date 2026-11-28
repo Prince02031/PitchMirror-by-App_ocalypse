@@ -62,6 +62,15 @@ export const api = {
     return Boolean(res?.ok);
   },
 
+  async health(): Promise<{ mode: string; simulatorEnabled: boolean } | null> {
+    const res = await call<{ ok?: boolean; mode?: string; simulatorEnabled?: boolean }>("/api/health");
+    if (!res?.ok) return null;
+    return {
+      mode: String(res.mode ?? ""),
+      simulatorEnabled: res.simulatorEnabled === true,
+    };
+  },
+
   requestOtp(msisdn: string) {
     return call<ApplinkResponse>("/api/auth/otp/request", {
       method: "POST",
@@ -88,6 +97,38 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  evaluateInterview(
+    answers: Array<{
+      questionId: string;
+      question: string;
+      transcript: string;
+      durationSec?: number;
+    }>,
+  ) {
+    return call<
+      ApplinkResponse & {
+        model?: string;
+        evaluation?: {
+          answers: Array<{
+            questionId: string;
+            situation: { present: boolean; score: number; evidence: string };
+            task: { present: boolean; score: number; evidence: string };
+            action: { present: boolean; score: number; evidence: string };
+            result: { present: boolean; score: number; evidence: string };
+            rewrite?: string;
+          }>;
+        };
+      }
+    >(
+      "/api/ai/interview/evaluate",
+      {
+        method: "POST",
+        body: JSON.stringify({ answers }),
+      },
+      { timeoutMs: 22000 },
+    );
   },
 
   reports() {
@@ -131,7 +172,8 @@ export const api = {
     return call<ApplinkResponse>("/api/billing/sub/stop", { method: "POST" });
   },
 
-  mentorFeedback() {
+  mentorFeedback(shareCode?: string) {
+    const query = shareCode ? `?code=${encodeURIComponent(shareCode)}` : "";
     return call<{
       statusCode: string;
       feedback: Array<{
@@ -141,7 +183,7 @@ export const api = {
         tip_text: string;
         received_at: string;
       }>;
-    }>("/api/mentor-feedback");
+    }>(`/api/mentor-feedback${query}`);
   },
 
   scheduleSession(sessionId: string, scheduledInterviewAt: string) {
@@ -155,6 +197,19 @@ export const api = {
     return call<ApplinkResponse>("/api/sms/send", {
       method: "POST",
       body: JSON.stringify({ to, message }),
+    });
+  },
+
+  /** Replay a carrier-shaped MO SMS into the real inbound webhook. */
+  simulateMoSms(payload: {
+    applicationId: string;
+    requestId: string;
+    sourceAddress: string;
+    message: string;
+  }) {
+    return call<ApplinkResponse>("/api/applink/sms/receive", {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 

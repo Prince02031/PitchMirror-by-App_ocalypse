@@ -35,6 +35,7 @@ app.get("/api/health", (_req, res) => {
     ok: true,
     service: "pitchmirror-api",
     mode: config.mode,
+    simulatorEnabled: config.simulatorEnabled,
     db: dbFile,
     reports: reports.n,
     config: describeConfig(),
@@ -46,9 +47,9 @@ app.get("/api/health", (_req, res) => {
       "billing.subscription",
       "sms.send+cheat-sheet",
       "cohorts",
-      "webhooks.all-five",
+      "webhooks.all-four",
       "jobs.reconcile+reminders",
-      "simulator",
+      ...(config.simulatorEnabled ? ["simulator"] : []),
     ],
   });
 });
@@ -59,6 +60,16 @@ app.use("/api", sessionsRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/sms", smsRouter);
 app.use("/api/cohorts", cohortsRouter);
+app.use("/api/simulator", (req, res, next) => {
+  if (!config.simulatorEnabled) {
+    res.status(404).json({
+      statusCode: "E1309",
+      statusDetail: "Simulator is disabled in this environment.",
+    });
+    return;
+  }
+  next();
+});
 app.use("/api/simulator", simulatorRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/applink", webhooksRouter);

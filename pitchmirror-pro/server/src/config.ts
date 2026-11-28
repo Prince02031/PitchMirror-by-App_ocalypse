@@ -15,7 +15,6 @@ const SERVICE_ENV = {
   otpRequest: "APPLINK_OTP_REQUEST_URL",
   otpVerify: "APPLINK_OTP_VERIFY_URL",
   smsSend: "APPLINK_SMS_SEND_URL",
-  ussdSend: "APPLINK_USSD_SEND_URL",
   subscriptionSend: "APPLINK_SUBSCRIPTION_SEND_URL",
   subscriptionQueryBase: "APPLINK_SUBSCRIPTION_QUERY_BASE_URL",
   subscriptionChargingInfo: "APPLINK_SUBSCRIPTION_CHARGING_INFO_URL",
@@ -48,10 +47,13 @@ for (const [service, envVar] of Object.entries(SERVICE_ENV) as [ServiceName, str
   if (url) endpoints[service] = url;
 }
 
+const applinkMode = (process.env.APPLINK_MODE ?? "mock") as "live" | "mock" | "simulator";
+const simulatorFlag = process.env.SIMULATOR_ENABLED !== "false";
+
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   nodeEnv: process.env.NODE_ENV ?? "development",
-  mode: (process.env.APPLINK_MODE ?? "mock") as "live" | "mock" | "simulator",
+  mode: applinkMode,
   applicationId: requireEnv("APPLINK_APP_ID"),
   password: requireEnv("APPLINK_PASSWORD"),
   jwtSecret: requireEnv("JWT_SECRET"),
@@ -68,7 +70,7 @@ export const config = {
     .filter(Boolean),
   openrouterSiteUrl: process.env.OPENROUTER_SITE_URL ?? "http://localhost:5173",
   openrouterAppName: process.env.OPENROUTER_APP_NAME ?? "PitchMirror",
-  simulatorEnabled: process.env.SIMULATOR_ENABLED === "true",
+  simulatorEnabled: applinkMode !== "live" && simulatorFlag,
   endpoints,
 } as const;
 

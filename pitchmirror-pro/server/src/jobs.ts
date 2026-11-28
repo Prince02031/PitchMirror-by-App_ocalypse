@@ -76,15 +76,12 @@ export function startJobs(): void {
   }, 60 * 1000);
   reminders.unref();
 
-  // Subscription expiry mirror + USSD 2-min TTL eviction + dedupe window cleanup.
+  // Subscription expiry mirror + dedupe window cleanup.
   const expire = setInterval(() => {
     db.prepare(
       `UPDATE users SET sub_status = 'UNREGISTERED'
        WHERE sub_status = 'REGISTERED' AND sub_expires_at IS NOT NULL
          AND datetime(sub_expires_at) < datetime('now')`,
-    ).run();
-    db.prepare(
-      "DELETE FROM ussd_sessions WHERE updated_at < datetime('now', '-2 minutes')",
     ).run();
     db.prepare(
       "DELETE FROM webhook_dedupe WHERE created_at < datetime('now', '-6 hours')",
