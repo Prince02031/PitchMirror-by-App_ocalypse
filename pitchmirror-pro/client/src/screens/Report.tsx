@@ -37,7 +37,8 @@ import { api } from "../lib/api";
 import { getVideoUrl } from "../lib/recorder";
 import { navigate, reportIdFromPath, useRoute } from "../lib/router";
 import { useStore } from "../lib/store";
-import type { SessionReport } from "../lib/types";
+import type { PinType, SessionReport } from "../lib/types";
+import { GOOD_COLOR, GOOD_SOFT, PIN_META } from "../lib/pins";
 
 type UnlockStage = "closed" | "choose" | "bind" | "caas-otp" | "caas-done" | "sub";
 
@@ -66,11 +67,11 @@ export function ReportScreen() {
   const setMode = useStore((s) => s.setMode);
 
   const report: SessionReport | undefined = useMemo(() => {
-    if (routeId) return reports.find((r) => r.id === routeId);
-    return reports[0];
+    if (!routeId) return undefined;
+    return reports.find((r) => r.id === routeId);
   }, [reports, routeId]);
 
-  const [remoteChecked, setRemoteChecked] = useState(!routeId);
+  const [remoteChecked, setRemoteChecked] = useState(false);
 
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoDuration, setVideoDuration] = useState(0);
@@ -78,6 +79,7 @@ export function ReportScreen() {
   const [time, setTime] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [loopPin, setLoopPin] = useState<number | null>(null);
+  const [pinFilter, setPinFilter] = useState<PinType | "all">("all");
   const [stage, setStage] = useState<UnlockStage>("closed");
   const [consent, setConsent] = useState(false);
   const [otp, setOtp] = useState("");
@@ -182,8 +184,11 @@ export function ReportScreen() {
     return (
       <Card className="py-16 text-center">
         <h2 className="font-serif text-3xl text-ink">Report not found</h2>
-        <button onClick={() => navigate("/practice")} className="btn-primary mt-5 px-5 py-2.5 text-sm">
-          Open practice arena <ArrowRight size={15} />
+        <button
+          onClick={() => navigate("/report/all")}
+          className="btn-primary mt-5 px-5 py-2.5 text-sm"
+        >
+          Back to reports <ArrowRight size={15} />
         </button>
       </Card>
     );
@@ -200,7 +205,17 @@ export function ReportScreen() {
     highestPinSec,
     time,
   );
-  const activePins = analysis.timelinePins
+  const pinCounts = analysis.timelinePins.reduce<Record<string, number>>((acc, pin) => {
+    acc[pin.type] = (acc[pin.type] ?? 0) + 1;
+    return acc;
+  }, {});
+  const presentTypes = (Object.keys(PIN_META) as PinType[]).filter(
+    (type) => (pinCounts[type] ?? 0) > 0,
+  );
+  const visiblePins = analysis.timelinePins.filter(
+    (item) => pinFilter === "all" || item.type === pinFilter,
+  );
+  const activePins = visiblePins
     .filter((p) => time >= p.sec - 0.4 && time <= p.sec + 3.2)
     .sort((a, b) => Math.abs(time - a.sec) - Math.abs(time - b.sec));
 
@@ -472,12 +487,18 @@ export function ReportScreen() {
     setToast("Weekly Pass active. Unlimited reports unlocked.");
   };
 
-  const resendSms = () => {
-    void api.cheatSheet(report.id);
+  const resendSms = async () => {
+    const response = await api.cheatSheet(report.id);
+    const sent =
+      typeof response?.message === "string" && response.message.trim()
+        ? response.message
+        : `[PitchMirror SMS] ${
+            analysis.topFixes.slice(0, 2).join(" ") || analysis.headlineStat
+          }`;
     addSms({
       direction: "out",
       peer: account.msisdn ?? "tel:8801988000120",
-      text: `[PitchMirror SMS] ${analysis.topFixes.slice(0, 2).join(" ")} Good luck!`,
+      text: sent,
       status: "sent",
     });
     setToast("Pocket cheat-sheet queued through /sms/send.");
@@ -511,18 +532,15 @@ export function ReportScreen() {
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-6">
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="eyebrow">Overall diagnostic score</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <h2 className="font-serif text-[26px] text-ink">Oral readiness index</h2>
-                <Chip tone={scoreTone(analysis.readinessScore) === "good" ? "good" : "primary"}>
-                  {analysis.readinessScore >= 75
-                    ? "Strong contender"
-                    : analysis.readinessScore >= 55
-                      ? "Contender"
-                      : "Needs polish"}
-                </Chip>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-serif text-[26px] text-ink">Readiness score</h2>
+              <Chip tone={scoreTone(analysis.readinessScore) === "good" ? "good" : "primary"}>
+                {analysis.readinessScore >= 75
+                  ? "Strong contender"
+                  : analysis.readinessScore >= 55
+                    ? "Contender"
+                    : "Needs polish"}
+              </Chip>
             </div>
             <Star className="text-line" size={26} />
           </div>
@@ -568,10 +586,7 @@ export function ReportScreen() {
 
         <Card className="lg:col-span-6">
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="eyebrow">Acoustic &amp; cadence telemetry</p>
-              <h2 className="mt-1 font-serif text-[26px] text-ink">Headline statistics</h2>
-            </div>
+            <h2 className="font-serif text-[26px] text-ink">Delivery metrics</h2>
             <Sparkles className="text-line" size={24} />
           </div>
           <div className="mt-4 grid grid-cols-3 gap-2">
@@ -594,10 +609,11 @@ export function ReportScreen() {
             </p>
             <div className="metric mt-2 rounded-lg bg-white p-2.5 text-[11px] leading-relaxed text-ink shadow-inner">
               <span className="font-semibold text-primary">[PitchMirror SMS]</span>{" "}
-              {analysis.topFixes.slice(0, 2).join(" ")}
+              {analysis.topFixes.length > 0
+                ? analysis.topFixes.slice(0, 2).join(" ")
+                : analysis.headlineStat}
             </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="metric text-[10px] text-soft">requestId tracked · DLR matched</span>
+            <div className="mt-2 flex items-center justify-end">
               <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[11px]">
                 <Send size={13} /> Resend
               </button>
@@ -728,10 +744,10 @@ export function ReportScreen() {
                 {activePins.slice(0, 2).map((active, idx) => (
                   <div
                     key={`${active.sec}-${active.type}-${idx}`}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-md backdrop-blur-sm",
-                      active.good ? "bg-accent/90" : "bg-danger/90",
-                    )}
+                    style={{
+                      backgroundColor: active.good ? GOOD_COLOR : PIN_META[active.type].color,
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-md backdrop-blur-sm"
                   >
                     <span className="metric rounded bg-black/20 px-1 py-0.5 text-[9px] uppercase tracking-wider">
                       {active.type}
@@ -747,8 +763,52 @@ export function ReportScreen() {
           <div className="mt-3">
             <div className="flex items-center justify-between text-[11px] text-muted">
               <span className="font-semibold uppercase tracking-wider">Timeline pins</span>
-              <span className="metric">{analysis.timelinePins.length} keypoints</span>
+              <span className="metric">
+                {analysis.timelinePins.length === 0
+                  ? "0 keypoints"
+                  : `${visiblePins.length} of ${analysis.timelinePins.length} keypoints`}
+              </span>
             </div>
+
+            {presentTypes.length > 0 ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPinFilter("all")}
+                  className={cn(
+                    "rounded-full border px-2 py-0.5 text-[10px] font-semibold transition",
+                    pinFilter === "all"
+                      ? "border-ink/30 bg-ink text-white"
+                      : "border-line/50 bg-white/70 text-muted hover:text-ink",
+                  )}
+                >
+                  All {analysis.timelinePins.length}
+                </button>
+                {presentTypes.map((type) => {
+                  const meta = PIN_META[type];
+                  const active = pinFilter === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setPinFilter(active ? "all" : type)}
+                      style={{
+                        borderColor: active ? meta.color : `${meta.color}55`,
+                        backgroundColor: active ? meta.color : meta.soft,
+                        color: active ? "#fff" : meta.color,
+                      }}
+                      className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition"
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: active ? "#fff" : meta.color }}
+                      />
+                      {meta.label} {pinCounts[type]}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="relative mt-2 h-9">
               <div
                 onClick={(event) => {
@@ -767,8 +827,9 @@ export function ReportScreen() {
                   style={{ width: `${clamp((time / replayDuration) * 100, 0, 100)}%` }}
                 />
               </div>
-              {analysis.timelinePins.map((p, index) => {
+              {visiblePins.map((p, index) => {
                 const isActive = time >= p.sec - 0.4 && time <= p.sec + 3.2;
+                const color = p.good ? GOOD_COLOR : PIN_META[p.type].color;
                 return (
                   <button
                     key={`${p.sec}-${index}`}
@@ -776,17 +837,16 @@ export function ReportScreen() {
                     title={`${fmtClock(p.sec)} — ${p.label}`}
                     className={cn(
                       "absolute -top-0.5 flex -translate-x-1/2 flex-col items-center transition-transform",
-                      p.good ? "text-accent" : "text-danger",
                       isActive && "scale-110",
                     )}
-                    style={{ left: `${clamp((p.sec / replayDuration) * 100, 2, 98)}%` }}
+                    style={{ left: `${clamp((p.sec / replayDuration) * 100, 2, 98)}%`, color }}
                   >
                     <span
                       className={cn(
                         "grid h-3.5 w-3.5 place-items-center rounded-full text-white shadow",
-                        p.good ? "bg-accent" : "bg-danger",
                         isActive && "ring-2 ring-white",
                       )}
+                      style={{ backgroundColor: color }}
                     >
                       {p.good ? <Check size={8} /> : <span className="h-1 w-1 rounded-full bg-white" />}
                     </span>
@@ -796,31 +856,35 @@ export function ReportScreen() {
               })}
             </div>
 
-            {analysis.timelinePins.length > 0 ? (
+            {analysis.timelinePins.length === 0 ? (
+              <p className="mt-2 rounded-lg bg-surface-2/60 px-3 py-2 text-[11px] text-muted">
+                No flagged moments in this run.
+              </p>
+            ) : visiblePins.length === 0 ? (
+              <p className="mt-2 rounded-lg bg-surface-2/60 px-3 py-2 text-[11px] text-muted">
+                No {PIN_META[pinFilter === "all" ? "gaze" : pinFilter].label.toLowerCase()} pins in this run.
+              </p>
+            ) : (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {analysis.timelinePins.map((p, index) => {
+                {visiblePins.map((p, index) => {
                   const isActive = time >= p.sec - 0.4 && time <= p.sec + 3.2;
+                  const color = p.good ? GOOD_COLOR : PIN_META[p.type].color;
+                  const soft = p.good ? GOOD_SOFT : PIN_META[p.type].soft;
                   return (
                     <button
                       key={`chip-${p.sec}-${p.type}-${index}`}
                       type="button"
                       onClick={() => pin(p.sec)}
-                      className={cn(
-                        "flex items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-[11px] transition",
-                        p.good
-                          ? isActive
-                            ? "border-accent bg-accent text-white"
-                            : "border-accent/25 bg-accent-soft/40 text-ink hover:border-accent/60"
-                          : isActive
-                            ? "border-danger bg-danger text-white"
-                            : "border-danger/25 bg-danger-soft/40 text-ink hover:border-danger/60",
-                      )}
+                      style={{
+                        borderColor: isActive ? color : `${color}55`,
+                        backgroundColor: isActive ? color : soft,
+                        color: isActive ? "#fff" : undefined,
+                      }}
+                      className="flex items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-[11px] text-ink transition"
                     >
                       <span
-                        className={cn(
-                          "metric text-[10px] font-semibold",
-                          isActive ? "text-white" : p.good ? "text-accent" : "text-danger",
-                        )}
+                        className="metric text-[10px] font-semibold"
+                        style={{ color: isActive ? "#fff" : color }}
                       >
                         {fmtClock(p.sec)}
                       </span>
@@ -829,7 +893,7 @@ export function ReportScreen() {
                   );
                 })}
               </div>
-            ) : null}
+            )}
 
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2/60 p-2">
               <div className="flex items-center gap-1">

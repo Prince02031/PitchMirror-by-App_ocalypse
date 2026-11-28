@@ -34,6 +34,18 @@ export interface SpeechHandle {
   stop: () => void;
 }
 
+export interface SpeechSegment {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface SpeechOptions {
+  lang?: string;
+  /** Fires once per finalised utterance with its wall-clock span. */
+  onSegment?: (segment: SpeechSegment) => void;
+}
+
 export type SpeechSupport = SpeechHandle | { supported: false };
 
 function getCtor(): RecognitionCtor | null {
@@ -50,7 +62,7 @@ export function browserSpeechSupported(): boolean {
 
 export function startSpeech(
   onUpdate?: (text: string) => void,
-  lang = "en-US",
+  options: SpeechOptions = {},
 ): SpeechSupport {
   const Ctor = getCtor();
   if (!Ctor) return { supported: false };
@@ -58,10 +70,11 @@ export function startSpeech(
   let finalText = "";
   let interimText = "";
   let active = true;
+  let utteranceStartMs = 0;
   const recognition = new Ctor();
   recognition.continuous = true;
   recognition.interimResults = true;
-  recognition.lang = lang;
+  recognition.lang = options.lang ?? "en-US";
   recognition.maxAlternatives = 1;
 
   const publish = () => onUpdate?.(`${finalText}${interimText}`.trim());
@@ -71,8 +84,21 @@ export function startSpeech(
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
       const text = result[0]?.transcript ?? "";
-      if (result.isFinal) finalText += `${text.trim()} `;
-      else interim += text;
+      if (text.trim() && utteranceStartMs === 0) utteranceStartMs = Date.now();
+      if (result.isFinal) {
+        finalText += `${text.trim()} `;
+        const endMs = Date.now();
+        if (text.trim() && options.onSegment) {
+          options.onSegment({
+            text: text.trim(),
+            startMs: utteranceStartMs || endMs,
+            endMs,
+          });
+        }
+        utteranceStartMs = 0;
+      } else {
+        interim += text;
+      }
     }
     interimText = interim;
     publish();

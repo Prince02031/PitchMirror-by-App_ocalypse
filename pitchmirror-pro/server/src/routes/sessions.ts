@@ -8,6 +8,7 @@ export const sessionsRouter = Router();
 const MODES: Mode[] = ["thesis", "job", "ielts", "pitch", "custom"];
 
 function redactLockedAnalysis(analysis: Record<string, unknown>): Record<string, unknown> {
+  const pins = Array.isArray(analysis.timelinePins) ? analysis.timelinePins : [];
   return {
     readinessScore: analysis.readinessScore,
     headlineStat: analysis.headlineStat,
@@ -20,7 +21,7 @@ function redactLockedAnalysis(analysis: Record<string, unknown>): Record<string,
     ...(analysis.confidence ? { confidence: analysis.confidence } : {}),
     transcript: "",
     sayThisInstead: "",
-    timelinePins: [],
+    timelinePins: pins.slice(0, 5),
     topFixes: [],
     followUpQuestions: [],
   };

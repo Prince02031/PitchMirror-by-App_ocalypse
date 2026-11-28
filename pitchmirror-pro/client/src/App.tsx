@@ -9,6 +9,8 @@ import { CohortsScreen } from "./screens/Cohorts";
 import { LandingScreen } from "./screens/Landing";
 import { ProgressScreen } from "./screens/Progress";
 import { ReportScreen } from "./screens/Report";
+import { ReportHomeScreen } from "./screens/ReportHome";
+import { ReportsListScreen } from "./screens/ReportsList";
 import { SimulatorScreen } from "./screens/Simulator";
 
 function ArenaRedirect() {
@@ -39,7 +41,9 @@ export default function App() {
   let screen = <LandingScreen />;
   if (arena) screen = <ArenaRunner arena={arena} />;
   else if (path === "/practice") screen = <ArenaRedirect />;
-  else if (path === "/report" || path.startsWith("/report/")) screen = <ReportScreen />;
+  else if (path === "/report") screen = <ReportHomeScreen />;
+  else if (path === "/report/all") screen = <ReportsListScreen />;
+  else if (path.startsWith("/report/")) screen = <ReportScreen />;
   else if (path === "/progress") screen = <ProgressScreen />;
   else if (path === "/cohorts") screen = <CohortsScreen />;
   else if (path === "/simulator") screen = <SimulatorScreen />;
