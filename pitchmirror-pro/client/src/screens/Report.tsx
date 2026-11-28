@@ -667,6 +667,76 @@ export function ReportScreen() {
         </div>
       ) : null}
 
+      {report.mode === "job" && analysis.stageResults?.length ? (
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Card className="lg:col-span-12">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="eyebrow">Per-question STAR</p>
+                <h3 className="mt-1 font-serif text-xl text-ink">Answer by answer</h3>
+              </div>
+              <Chip tone={analysis.starEvaluatedBy === "ai" ? "good" : "neutral"}>
+                {analysis.starEvaluatedBy === "ai" ? "AI scored" : "keyword estimate"}
+              </Chip>
+            </div>
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              {analysis.stageResults.map((stage) => (
+                <div key={stage.stageId} className="rounded-xl border border-line/40 bg-surface-2/50 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-[12px] font-bold leading-snug text-ink">{stage.title}</p>
+                    <span className="metric shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-ink">
+                      {stage.score}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-muted">{stage.prompt}</p>
+                  {stage.star ? (
+                    <>
+                      <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        {(["situation", "task", "action", "result"] as const).map((beat) => (
+                          <div
+                            key={beat}
+                            title={stage.star?.[beat].evidence || undefined}
+                            className="flex items-center justify-between rounded-lg bg-white px-2 py-1.5"
+                          >
+                            <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-soft">
+                              {stage.star?.[beat].present ? (
+                                <Check size={10} className="text-accent" />
+                              ) : (
+                                <X size={10} className="text-danger" />
+                              )}
+                              {beat.slice(0, 1)}
+                            </span>
+                            <span className="metric text-[10px] font-semibold text-ink">
+                              {stage.star?.[beat].score}/9
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[10px] leading-relaxed text-muted">
+                        {stage.star.starComplete
+                          ? "All four beats present."
+                          : `Missing: ${stage.star.missing.join(", ")}.`}
+                      </p>
+                      {stage.star.rewrite ? (
+                        <p className="mt-1.5 rounded-lg bg-white/70 p-2 text-[10px] italic leading-relaxed text-muted">
+                          {stage.star.rewrite}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="mt-2 text-[10px] text-muted">No STAR detail for this answer.</p>
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-[10px] leading-relaxed text-soft">
+              Each answer is scored on its own transcript. Overall STAR = average beat score plus the
+              share of answers with all four beats.
+            </p>
+          </Card>
+        </div>
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-6">
           <div className="flex items-center justify-between gap-3">
@@ -1062,8 +1132,7 @@ export function ReportScreen() {
               </div>
             </div>
             <p className="text-[11px] text-soft">
-              STOP anytime: SMS “STOP PM” to 21213, USSD *121*4*2#, or the dashboard button. No
-              penalty.
+              STOP anytime: SMS “STOP PM” to 21213 or the dashboard button. No penalty.
             </p>
           </div>
         </Card>
@@ -1255,7 +1324,7 @@ export function ReportScreen() {
               <p className="mt-1">
                 BDT 15.00 per week, auto-renewing, charged to your Banglalink prepaid or postpaid
                 balance. Unlimited practice reports while active. Cancel anytime with SMS “STOP PM”
-                to 21213 or USSD *121*4*2#.
+                to 21213 or the dashboard button.
               </p>
             </div>
             <label className="flex items-start gap-2 text-[12px] text-ink">

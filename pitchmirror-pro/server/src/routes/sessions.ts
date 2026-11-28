@@ -120,12 +120,19 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
 sessionsRouter.get("/reports", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
   const rows = db
-    .prepare("SELECT * FROM reports WHERE user_id = ? AND mode != 'thesis' ORDER BY created_at DESC LIMIT 50")
+    .prepare("SELECT * FROM reports WHERE user_id = ? ORDER BY created_at DESC LIMIT 50")
     .all(user.id) as ReportRow[];
+  const rowsInCurrentArenas = rows.filter((row) => {
+    try {
+      return (JSON.parse(row.report_json) as { mode?: string }).mode !== "thesis";
+    } catch {
+      return true;
+    }
+  });
   const active = subscriptionActive(user);
   res.json({
     statusCode: "S1000",
-    reports: rows.map((row) => serialiseReport(row, Boolean(row.unlocked) || active)),
+    reports: rowsInCurrentArenas.map((row) => serialiseReport(row, Boolean(row.unlocked) || active)),
   });
 });
 
@@ -188,6 +195,24 @@ sessionsRouter.post("/sessions/:id/schedule", withUser, (req, res) => {
 
 sessionsRouter.get("/mentor-feedback", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
+  const shareCode =
+    typeof req.query.code === "string" ? req.query.code.trim().toUpperCase() : "";
+  if (shareCode) {
+    const report = db
+      .prepare("SELECT id FROM reports WHERE share_code = ?")
+      .get(shareCode) as { id: string } | undefined;
+    if (!report) {
+      res.json({ statusCode: "S1000", feedback: [] });
+      return;
+    }
+    const rows = db
+      .prepare(
+        "SELECT * FROM mentor_feedback WHERE report_id = ? ORDER BY received_at DESC LIMIT 20",
+      )
+      .all(report.id);
+    res.json({ statusCode: "S1000", feedback: rows });
+    return;
+  }
   const rows = db
     .prepare(
       `SELECT m.* FROM mentor_feedback m JOIN reports r ON r.id = m.report_id

@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Copy,
   CreditCard,
-  Hash,
   Lock,
   MessageSquare,
   RotateCcw,
+  Send,
   ShieldCheck,
   Smartphone,
   Terminal,
@@ -18,38 +18,99 @@ import { api } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { WebhookChannel } from "../lib/types";
 
-type Tab = "sms" | "caas" | "ussd";
+type Tab = "sms" | "caas" | "mo";
+type MoKind = "feedback" | "tips" | "stop";
 type Filter = "all" | WebhookChannel;
-
-const USSD_MENU = `PitchMirror Self-Care
-1. Check Pass Validity
-2. Buy 1x Practice Run (BDT 5)
-3. Weekly Unlimited Pack (BDT 15)
-4. Stop Auto-Renewal
-0. Exit`;
 
 export function SimulatorScreen() {
   const online = useStore((s) => s.online);
   const account = useStore((s) => s.account);
   const sms = useStore((s) => s.sms);
+  const reports = useStore((s) => s.reports);
   const webhooks = useStore((s) => s.webhooks);
   const addSms = useStore((s) => s.addSms);
   const addWebhook = useStore((s) => s.addWebhook);
   const clearWebhooks = useStore((s) => s.clearWebhooks);
-  const subscription = useStore((s) => s.subscription);
-  const activateSubscription = useStore((s) => s.activateSubscription);
   const stopSubscription = useStore((s) => s.stopSubscription);
 
   const [tab, setTab] = useState<Tab>("sms");
   const [balance, setBalance] = useState(142.5);
   const [filter, setFilter] = useState<Filter>("all");
   const [toast, setToast] = useState<string | null>(null);
-  const [ussdSession, setUssdSession] = useState(uid("USSD-"));
-  const [ussdScreen, setUssdScreen] = useState<string>(USSD_MENU);
-  const [ussdInput, setUssdInput] = useState("");
-  const [ussdOpen, setUssdOpen] = useState(false);
+  const [moKind, setMoKind] = useState<MoKind>("feedback");
+  const [moFrom, setMoFrom] = useState("");
+  const [moCode, setMoCode] = useState("");
+  const [moTip, setMoTip] = useState("");
 
   const msisdn = account.msisdn ?? "tel:8801988000120";
+  const latestReport = reports[0];
+  const latestShare = reports.find((report) => report.shareCode)?.shareCode ?? "";
+
+  useEffect(() => {
+    if (latestShare) setMoCode((current) => current || latestShare);
+  }, [latestShare]);
+
+  const moMessage =
+    moKind === "feedback"
+      ? `PM FEEDBACK ${(moCode.trim() || latestShare).toUpperCase()} ${moTip.trim()}`.trim()
+      : moKind === "tips"
+        ? "PM TIPS"
+        : "STOP";
+
+  const sendMo = async () => {
+    if (moKind === "feedback" && (!(moCode.trim() || latestShare) || !moTip.trim())) {
+      notify("PM FEEDBACK needs a share code and a tip message.");
+      return;
+    }
+    const rawFrom = (moFrom.trim() || msisdn).replace(/\s+/g, "");
+    const sourceAddress = rawFrom.startsWith("tel:") ? rawFrom : `tel:${rawFrom.replace(/[^\d+]/g, "")}`;
+    const payload = {
+      applicationId: "APP_XXXXXX",
+      requestId: uid("MO-"),
+      sourceAddress,
+      message: moMessage,
+    };
+    const response = await api.simulateMoSms(payload);
+    addSms({
+      direction: "out",
+      peer: "21213",
+      text: moMessage,
+      status: response ? "sent" : "failed",
+    });
+    addWebhook({
+      path: "/api/applink/sms/receive",
+      channel: "mo",
+      status: response ? "200 OK · S1000" : "offline · local only",
+      simulated: true,
+      payload,
+    });
+    if (!response) {
+      notify("API offline — event kept in this browser only.");
+      return;
+    }
+    if (moKind === "stop") {
+      stopSubscription();
+    }
+    if (moKind === "tips") {
+      const fixes = latestReport?.analysis.topFixes ?? [];
+      addSms({
+        direction: "in",
+        peer: "21213",
+        text: `[PitchMirror Tips] ${
+          fixes.length
+            ? fixes.slice(0, 3).join(" | ")
+            : "Slow your opening 30s, hold lens gaze, pause 1s instead of filler words."
+        }`.slice(0, 300),
+        status: "delivered",
+      });
+    }
+    if (moKind === "feedback") {
+      setMoTip("");
+      notify("MO feedback accepted. Tip appears on Progress.");
+    } else {
+      notify(moKind === "stop" ? "STOP accepted. Subscription ended." : "PM TIPS accepted. Reply added.");
+    }
+  };
   const filtered = useMemo(
     () => webhooks.filter((event) => filter === "all" || event.channel === filter),
     [filter, webhooks],
@@ -109,122 +170,11 @@ export function SimulatorScreen() {
     addSms({
       direction: "in",
       peer: "21213",
-      text: `[Banglalink CaaS] Charged ${bdt(5)} for PitchMirror evaluation. Balance ${bdt(balance - 5)}. To stop weekly passes dial *121*4*2#.`,
+      text: `[Banglalink CaaS] Charged ${bdt(5)} for PitchMirror evaluation. Balance ${bdt(balance - 5)}. Text STOP PM to 21213 to stop weekly passes.`,
       status: "delivered",
     });
     setTab("caas");
     notify("CaaS settled via charging notification.");
-  };
-
-  const pushUssdEvent = (message: string) => {
-    addWebhook({
-      path: "/api/applink/ussd/receive",
-      channel: "ussd",
-      status: "200 OK · S1000",
-      simulated: true,
-      payload: {
-        version: "1.0",
-        applicationId: "APP_XXXXXX",
-        message,
-        requestId: String(Date.now()),
-        sessionId: ussdSession,
-        ussdOperation: "mo-cont",
-        sourceAddress: msisdn,
-        encoding: "440",
-        ack: "S1000",
-      },
-    });
-  };
-
-  const openUssd = () => {
-    setUssdSession(uid("USSD-"));
-    setUssdScreen(USSD_MENU);
-    setUssdOpen(true);
-    setTab("ussd");
-  };
-
-  const submitUssd = () => {
-    const value = ussdInput.trim();
-    if (!value) return;
-    setUssdInput("");
-    pushUssdEvent(value);
-
-    if (value === "1") {
-      setUssdScreen(
-        subscription.active
-          ? `Pass: ACTIVE\nRenews: ${subscription.renewsAt ? new Date(subscription.renewsAt).toLocaleDateString() : "—"}\nSession will now close.`
-          : `No active weekly pass.\nBuy 1 run for BDT 5, or BDT 15/week.\nSession will now close.`,
-      );
-      return;
-    }
-    if (value === "2") {
-      if (balance < 5) {
-        setUssdScreen("Insufficient balance (E1326).\nSession will now close.");
-        return;
-      }
-      const trx = uid("BL-USSD-");
-      setBalance((current) => clamp(current - 5, 0, 9999));
-      chargingEvent(5, trx, uid("USSD-"));
-      addSms({
-        direction: "in",
-        peer: "21213",
-        text: `[Banglalink CaaS] Charged ${bdt(5)} for one PitchMirror practice run. Balance ${bdt(balance - 5)}.`,
-        status: "delivered",
-      });
-      setUssdScreen(`BDT 5.00 charged.\nOne practice run unlocked.\nSession will now close.`);
-      return;
-    }
-    if (value === "3") {
-      activateSubscription();
-      addSms({
-        direction: "in",
-        peer: "21213",
-        text: "[PitchMirror] Weekly Pass active: BDT 15.00/week. Text STOP PM to 21213 to cancel.",
-        status: "delivered",
-      });
-      addWebhook({
-        path: "/api/applink/subscription/notify",
-        channel: "subscription",
-        status: "200 OK · S1000",
-        simulated: true,
-        payload: {
-          timeStamp: new Date().toISOString(),
-          version: "1.0",
-          applicationId: "APP_XXXXXX",
-          password: "***redacted***",
-          subscriberId: msisdn,
-          frequency: "weekly",
-          status: "REGISTERED",
-        },
-      });
-      setUssdScreen("Weekly pass active.\nBDT 15.00/week.\nReply STOP PM anytime.\nSession will now close.");
-      return;
-    }
-    if (value === "4") {
-      stopSubscription();
-      addWebhook({
-        path: "/api/applink/subscription/notify",
-        channel: "subscription",
-        status: "200 OK · S1000",
-        simulated: true,
-        payload: {
-          timeStamp: new Date().toISOString(),
-          version: "1.0",
-          applicationId: "APP_XXXXXX",
-          password: "***redacted***",
-          subscriberId: msisdn,
-          frequency: "weekly",
-          status: "UNREGISTERED",
-        },
-      });
-      setUssdScreen("Auto-renewal stopped.\nNo further charges.\nSession will now close.");
-      return;
-    }
-    if (value === "0") {
-      setUssdScreen("Thank you.\nSession will now close.");
-      return;
-    }
-    setUssdScreen(`Invalid option.\n\n${USSD_MENU}`);
   };
 
   const copyJson = (payload: unknown) => {
@@ -274,8 +224,8 @@ export function SimulatorScreen() {
     <div className="space-y-5">
       <SectionHead
         eyebrow="BL AppLink sandbox environment"
-        title="Carrier billing & USSD simulator"
-        desc="Exercise CaaS, OTP, subscription and USSD flows without airtime. Every payload below matches the published contract."
+        title="Carrier billing & SMS simulator"
+        desc="Exercise CaaS, OTP and subscription flows without airtime. Every payload below matches the published contract."
         right={
           <div className="flex flex-wrap items-center gap-2">
             <Chip tone="good">
@@ -284,7 +234,6 @@ export function SimulatorScreen() {
             <button
               onClick={() => {
                 setBalance(142.5);
-                setUssdScreen(USSD_MENU);
                 notify("Sandbox session reset.");
               }}
               className="btn-outline px-3 py-2 text-[11px]"
@@ -324,7 +273,7 @@ export function SimulatorScreen() {
                   {([
                     ["sms", "SMS", MessageSquare],
                     ["caas", "Consent", CreditCard],
-                    ["ussd", "USSD", Hash],
+                    ["mo", "MO SMS", Send],
                   ] as [Tab, string, typeof MessageSquare][]).map(([key, label, Icon]) => (
                     <button
                       key={key}
@@ -356,7 +305,7 @@ export function SimulatorScreen() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className={`text-[10px] font-bold ${event.direction === "in" ? "text-primary" : "text-white/80"}`}>
-                            {event.direction === "in" ? `${event.peer} · incoming` : "you → cohort"}
+                            {event.direction === "in" ? `${event.peer} · incoming` : `you → ${event.peer}`}
                           </span>
                           <span className={`metric text-[9px] ${event.direction === "in" ? "text-soft" : "text-white/60"}`}>
                             {new Date(event.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -395,49 +344,86 @@ export function SimulatorScreen() {
                   </div>
                 ) : null}
 
-                {tab === "ussd" ? (
+                {tab === "mo" ? (
                   <div className="space-y-2">
-                    {!ussdOpen ? (
-                      <button onClick={openUssd} className="w-full rounded-2xl bg-ink p-4 text-left text-white">
-                        <p className="text-[11px] font-semibold">Dial *121*4*2#</p>
-                        <p className="metric mt-1 text-[10px] text-white/60">Open USSD self-care session</p>
-                      </button>
-                    ) : (
-                      <>
-                        <div className="rounded-2xl bg-ink p-3 text-white shadow-xl">
-                          <div className="flex items-center justify-between">
-                            <span className="metric text-[9px] font-semibold text-accent-soft">USSD DIALOG</span>
-                            <span className="metric text-[9px] text-white/50">{ussdSession.slice(0, 14)}</span>
-                          </div>
-                          <pre className="metric mt-2 whitespace-pre-wrap text-[11px] leading-relaxed">{ussdScreen}</pre>
-                          <div className="mt-2 flex items-center gap-1.5 rounded bg-white/10 px-2 py-1.5">
-                            <span className="metric text-[11px] text-accent-soft">&gt;</span>
+                    <p className="text-center text-[9px] uppercase tracking-wider text-soft">
+                      mobile originated · to 21213
+                    </p>
+                    <div className="space-y-2 rounded-2xl bg-white p-3 shadow-md">
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-3 p-1 text-[10px]">
+                        {([
+                          ["feedback", "Feedback"],
+                          ["tips", "PM TIPS"],
+                          ["stop", "STOP"],
+                        ] as [MoKind, string][]).map(([key, label]) => (
+                          <button
+                            key={key}
+                            onClick={() => setMoKind(key)}
+                            className={`rounded py-1 font-semibold transition ${
+                              moKind === key ? "bg-white text-ink shadow-sm" : "text-muted"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="block">
+                        <span className="text-[9px] font-semibold uppercase tracking-wider text-soft">
+                          From handset
+                        </span>
+                        <input
+                          value={moFrom}
+                          onChange={(event) => setMoFrom(event.target.value)}
+                          placeholder={maskMsisdn(msisdn)}
+                          className="input mt-1 py-1.5 text-[11px]"
+                        />
+                      </label>
+                      {moKind === "feedback" ? (
+                        <>
+                          <label className="block">
+                            <span className="text-[9px] font-semibold uppercase tracking-wider text-soft">
+                              Share code
+                            </span>
                             <input
-                              value={ussdInput}
-                              onChange={(event) => setUssdInput(event.target.value)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") submitUssd();
-                              }}
-                              placeholder="Enter option"
-                              className="metric w-full bg-transparent text-[11px] text-white outline-none placeholder:text-white/40"
+                              value={moCode}
+                              onChange={(event) => setMoCode(event.target.value.toUpperCase())}
+                              placeholder={latestShare || "run a practice first"}
+                              className="input metric mt-1 py-1.5 text-[11px] uppercase"
                             />
-                          </div>
-                          <div className="mt-2 grid grid-cols-2 gap-1.5">
-                            <button onClick={() => setUssdOpen(false)} className="rounded bg-white/15 py-1.5 text-[10px]">
-                              Close
-                            </button>
-                            <button onClick={submitUssd} className="rounded bg-primary py-1.5 text-[10px] font-semibold">
-                              Send
-                            </button>
-                          </div>
-                        </div>
-                        <p className="metric rounded bg-surface-2 p-2 text-[9px] text-muted">
-                          session {ussdSession.slice(-8)} · mt-cont / mt-fin · TTL 120s
+                          </label>
+                          <label className="block">
+                            <span className="text-[9px] font-semibold uppercase tracking-wider text-soft">
+                              Tip message
+                            </span>
+                            <textarea
+                              value={moTip}
+                              onChange={(event) => setMoTip(event.target.value)}
+                              rows={2}
+                              placeholder="Slow down and add one concrete metric."
+                              className="input mt-1 resize-none py-1.5 text-[11px]"
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <p className="rounded-lg bg-surface-2 p-2 text-[10px] leading-relaxed text-muted">
+                          {moKind === "tips"
+                            ? "Replies with the top three fixes from the latest report."
+                            : "Ends the weekly pass immediately. No retention survey."}
                         </p>
-                      </>
-                    )}
+                      )}
+                      <p className="metric break-all rounded-lg bg-surface-2 p-2 text-[9px] text-muted">
+                        {moMessage}
+                      </p>
+                      <button onClick={() => void sendMo()} className="btn-primary w-full py-2 text-[11px]">
+                        <Send size={12} /> Send MO SMS
+                      </button>
+                      <p className="text-center text-[9px] text-soft">
+                        POST /api/applink/sms/receive · same path as the carrier
+                      </p>
+                    </div>
                   </div>
                 ) : null}
+
               </div>
 
               <div className="flex justify-center bg-surface py-2">
@@ -459,9 +445,9 @@ export function SimulatorScreen() {
                 <span className="flex items-center gap-1.5"><CreditCard size={13} className="text-accent" /> Trigger CaaS debit (−৳5)</span>
                 <span className="metric text-[9px] text-accent">S1000</span>
               </button>
-              <button onClick={openUssd} className="flex w-full items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-[11px] font-semibold text-ink transition hover:bg-surface-3">
-                <span className="flex items-center gap-1.5"><Hash size={13} /> Open USSD menu</span>
-                <span className="metric text-[9px] text-soft">session</span>
+              <button onClick={() => setTab("mo")} className="flex w-full items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-[11px] font-semibold text-ink transition hover:bg-surface-3">
+                <span className="flex items-center gap-1.5"><Send size={13} className="text-primary" /> Send MO SMS to 21213</span>
+                <span className="metric text-[9px] text-soft">MT/MO</span>
               </button>
             </div>
           </Card>
@@ -496,7 +482,7 @@ export function SimulatorScreen() {
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1 rounded-full bg-surface-3 p-1 text-[10px]">
-                {(["all", "caas", "sms", "subscription", "ussd"] as Filter[]).map((key) => (
+                {(["all", "caas", "sms", "subscription", "mo"] as Filter[]).map((key) => (
                   <button
                     key={key}
                     onClick={() => setFilter(key)}
@@ -571,6 +557,7 @@ export function SimulatorScreen() {
               <li>· Charging notification carries paidAmount and balanceDue; partial payments do not unlock.</li>
               <li>· Subscriber notification carries the API password — redacted before insert.</li>
               <li>· Payment unlocks and subscription state are simulated in this browser only.</li>
+              <li>· MO composer posts to the real inbound route; carrier replies stay local.</li>
             </ul>
           </Card>
         </div>

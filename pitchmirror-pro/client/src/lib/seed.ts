@@ -35,7 +35,7 @@ export const seedSms: SmsEvent[] = [
     id: "sms-2",
     direction: "in",
     peer: "21213",
-    text: "[Banglalink CaaS] Charged BDT 5.00 for PitchMirror evaluation. Balance BDT 142.50. To stop weekly passes dial *121*4*2#.",
+    text: "[Banglalink CaaS] Charged BDT 5.00 for PitchMirror evaluation. Balance BDT 142.50. Text STOP PM to 21213 to stop weekly passes.",
     at: Date.now() - 44 * 60 * 1000,
     status: "delivered",
   },

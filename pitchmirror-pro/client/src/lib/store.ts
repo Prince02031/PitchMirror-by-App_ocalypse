@@ -26,6 +26,7 @@ interface State {
   targetAt: number;
   reminderOn: boolean;
   online: boolean;
+  simulatorEnabled: boolean | null;
   lastMode: Mode;
   draftPrompt: string;
   activeCohortId: string | null;
@@ -59,6 +60,7 @@ interface State {
   setTarget: (ts: number) => void;
   setReminder: (on: boolean) => void;
   setOnline: (online: boolean) => void;
+  setSimulatorEnabled: (enabled: boolean | null) => void;
 }
 
 const emptyAccount: Account = {
@@ -83,6 +85,7 @@ export const useStore = create<State>()(
       targetAt: Date.now() + 4 * 24 * 60 * 60 * 1000 + 18 * 60 * 60 * 1000,
       reminderOn: true,
       online: false,
+      simulatorEnabled: null,
       lastMode: "job",
       draftPrompt: "",
       activeCohortId: "cohort-demo",
@@ -195,6 +198,7 @@ export const useStore = create<State>()(
       setTarget: (ts) => set({ targetAt: ts }),
       setReminder: (on) => set({ reminderOn: on }),
       setOnline: (online) => set({ online }),
+      setSimulatorEnabled: (simulatorEnabled) => set({ simulatorEnabled }),
     }),
     {
       name: "pitchmirror-state-v1",
@@ -203,6 +207,7 @@ export const useStore = create<State>()(
         return {
           ...current,
           ...saved,
+          simulatorEnabled: null,
           reports: (saved.reports ?? current.reports).filter((report) => String(report.mode) !== "thesis"),
           cohorts: (saved.cohorts ?? current.cohorts).filter((cohort) => String(cohort.track) !== "thesis"),
           candidates: (saved.candidates ?? current.candidates).filter(
@@ -212,8 +217,9 @@ export const useStore = create<State>()(
         };
       },
       partialize: (state) => {
-        const { online, ...rest } = state;
+        const { online, simulatorEnabled, ...rest } = state;
         void online;
+        void simulatorEnabled;
         return rest;
       },
     },

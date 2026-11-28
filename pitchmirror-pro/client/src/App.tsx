@@ -21,19 +21,32 @@ function ArenaRedirect() {
   return null;
 }
 
+function SimulatorRedirect() {
+  useEffect(() => {
+    navigate("/progress");
+  }, []);
+  return null;
+}
+
 const ARENA_PATHS = new Set<ArenaId>(["interview", "ielts"]);
 
 export default function App() {
   const path = useRoute();
   const setOnline = useStore((state) => state.setOnline);
+  const simulatorEnabled = useStore((state) => state.simulatorEnabled);
+  const setSimulatorEnabled = useStore((state) => state.setSimulatorEnabled);
 
   useEffect(() => {
-    void api.online().then(setOnline);
-    const timer = setInterval(() => {
-      void api.online().then(setOnline);
-    }, 20000);
+    const syncHealth = () => {
+      void api.health().then((health) => {
+        setOnline(Boolean(health));
+        setSimulatorEnabled(health ? health.simulatorEnabled : false);
+      });
+    };
+    syncHealth();
+    const timer = setInterval(syncHealth, 20000);
     return () => clearInterval(timer);
-  }, [setOnline]);
+  }, [setOnline, setSimulatorEnabled]);
 
   const arenaMatch = path.match(/^\/arena\/([a-z]+)$/);
   const arena = arenaMatch && ARENA_PATHS.has(arenaMatch[1] as ArenaId) ? (arenaMatch[1] as ArenaId) : null;
@@ -46,7 +59,11 @@ export default function App() {
   else if (path.startsWith("/report/")) screen = <ReportScreen />;
   else if (path === "/progress") screen = <ProgressScreen />;
   else if (path === "/cohorts") screen = <CohortsScreen />;
-  else if (path === "/simulator") screen = <SimulatorScreen />;
+  else if (path === "/simulator") {
+    if (simulatorEnabled === true) screen = <SimulatorScreen />;
+    else if (simulatorEnabled === false) screen = <SimulatorRedirect />;
+    else screen = <div className="py-10" />;
+  }
 
   return <AppShell>{screen}</AppShell>;
 }

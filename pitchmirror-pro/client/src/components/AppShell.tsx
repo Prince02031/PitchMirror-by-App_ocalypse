@@ -2,6 +2,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { Activity, BarChart3, Home, Smartphone, Video } from "lucide-react";
 import { cn } from "../lib/format";
 import { navigate, navigateWithReveal, useRoute } from "../lib/router";
+import { useStore } from "../lib/store";
 
 const NAV = [
   { path: "/", label: "Home", icon: Home },
@@ -12,6 +13,8 @@ const NAV = [
 
 export function AppShell({ children }: { children: ReactNode }): ReactNode {
   const path = useRoute();
+  const simulatorEnabled = useStore((state) => state.simulatorEnabled);
+  const items = simulatorEnabled === true ? NAV : NAV.filter((item) => item.path !== "/simulator");
 
   const active = (target: string) =>
     target === "/" ? path === "/" : path === target || path.startsWith(target + "/");
@@ -43,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
           </button>
 
           <nav className="no-scrollbar hidden items-center gap-1 overflow-x-auto md:flex">
-            {NAV.map((item) => {
+            {items.map((item) => {
               const Icon = item.icon;
               const isActive = active(item.path);
               return (
@@ -76,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
         </div>
 
         <div className="no-scrollbar flex w-full gap-1 border-t border-line/20 px-3 py-2 md:hidden">
-          {NAV.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon;
             return (
               <button

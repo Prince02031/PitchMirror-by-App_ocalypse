@@ -155,13 +155,6 @@ CREATE TABLE IF NOT EXISTS sms_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS ussd_sessions (
-  session_id TEXT PRIMARY KEY,
-  msisdn TEXT NOT NULL,
-  node TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
 CREATE TABLE IF NOT EXISTS webhook_dedupe (
   key TEXT PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -173,6 +166,9 @@ try {
 } catch {
   // Column already exists on fresh or migrated DBs
 }
+
+// USSD is not provisioned on this Applink account; drop the retired session table.
+db.exec("DROP TABLE IF EXISTS ussd_sessions");
 
 export interface UserRow {
   id: number;

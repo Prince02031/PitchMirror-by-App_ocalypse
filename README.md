@@ -20,7 +20,7 @@ A browser-based speaking coach built for **AppQuest 2.0** (Human Potential, Heal
 - [Privacy and data handling](#privacy-and-data-handling)
 - [Technology stack](#technology-stack)
 - [Quick start](#quick-start)
-- [Optional AI question generation](#optional-ai-question-generation)
+- [Optional AI question generation and STAR review](#optional-ai-question-generation-and-star-review)
 - [AppLink integration](#applink-integration)
 - [API routes](#api-routes)
 - [Configuration](#configuration)
@@ -39,7 +39,8 @@ PitchMirror helps candidates practise spoken answers, review delivery, and prepa
 | Delivery feedback       | Estimates pace, pauses, fillers, gaze, posture, and gestures                                 |
 | Local replay            | Stores camera video in the current browser profile and links flagged moments to the timeline |
 | AI question sets        | Optional OpenRouter free-model generation for Job Interview and IELTS only                   |
-| Carrier integration     | Prototype OTP, SMS, USSD, subscription, and two-step CaaS flows through the backend          |
+| AI STAR review          | Optional per-answer STAR scoring for the Job Interview arena; rule fallback stays available  |
+| Carrier integration     | Prototype OTP, SMS, subscription, and two-step CaaS flows through the backend                 |
 
 The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**.
 
@@ -50,7 +51,7 @@ The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**.
 | Job and Behavioral Interview | `/arena/interview` | Ownership, failure, and conflict; 15 seconds to prepare and 90 seconds to answer each                                  | Generates three behavioural questions from role or topic context       |
 | IELTS Speaking               | `/arena/ielts`     | Part 1: four 25-second questions; Part 2: 60-second preparation and 120-second talk; Part 3: three 45-second questions | Generates the same three-part structure; choose target band 6, 7, or 8 |
 
-Each arena has its own prompts, stages, timers, rubric, and report details. Scores are produced by a deterministic rule engine; OpenRouter generates questions only. IELTS band estimates are practice estimates, not official IELTS scores.
+Each arena has its own prompts, stages, timers, rubric, and report details. Scores are produced by a deterministic rule engine. When an OpenRouter key is configured, Job Interview answers are also sent for optional per-answer STAR evaluation; the rule score remains the fallback. IELTS band estimates are practice estimates, not official IELTS scores.
 
 ## User flow
 
@@ -126,7 +127,7 @@ flowchart LR
     OR -->|Validated question plan| ROUTES
     ROUTES --> CLIENT
     CLIENT -->|Live mode only| APPLINK
-    APPLINK -->|SMS, USSD, subscription, charge callbacks| HOOKS
+    APPLINK -->|SMS, subscription, charge callbacks| HOOKS
     HOOKS --> DB
     JOBS --> DB
     UI --> RULES
@@ -167,6 +168,7 @@ The diagrams describe intended data flow. The live payment and callback deployme
 | Speech transcript         | Created with the browser Web Speech API. Included in the report request and stored in the server’s SQLite report record.                                                    |
 | Delivery metrics and pins | Sent with the report and stored server-side.                                                                                                                                |
 | AI question context       | Sent to the server, then to OpenRouter only when AI generation is used. The server applies basic phone/email pattern masking; do not submit sensitive personal information. |
+| AI STAR evaluation        | Each interview answer transcript is sent to OpenRouter when that answer ends and AI review is enabled. Same masking applies. |
 | AI chat history           | Not persisted as a conversation. The generated plan exists in the current browser session and report flow.                                                                  |
 
 **Video privacy does not mean transcript privacy:** transcripts leave the browser to be stored by the app’s backend. Browser speech-recognition processing may also depend on browser-vendor behavior.
@@ -270,9 +272,9 @@ cd ../server
 npm run build
 ```
 
-## Optional AI question generation
+## Optional AI question generation and STAR review
 
-AI question generation is available for Job Interview and IELTS only. It is not used for scoring.
+AI question generation is available for Job Interview and IELTS. Per-answer STAR review is available for the Job Interview arena; the deterministic rule engine remains the fallback for both.
 
 1. Create an OpenRouter API key.
 2. Add it to `pitchmirror-pro/server/.env`:
@@ -283,13 +285,15 @@ AI question generation is available for Job Interview and IELTS only. It is not 
 
 3. Restart the API.
 
-`OPENROUTER_MODELS` can optionally override the configured free-model IDs. The server combines configured IDs with OpenRouter’s live free text-model catalogue, then caps the candidate list at six. Model availability, latency, and free-tier quota are controlled by OpenRouter; generation is best-effort, not guaranteed. The predefined question set remains available when AI generation fails.
+`OPENROUTER_MODELS` can optionally override the configured free-model IDs. The server combines configured IDs with OpenRouter’s live free text-model catalogue, then caps the candidate list. Model availability, latency, and free-tier quota are controlled by OpenRouter; generation and scoring are best-effort, not guaranteed. The predefined question set and rule-based STAR scores remain available when AI fails.
+
+Interview STAR review sends each answer transcript with its question when that answer ends, scores all four beats independently, and returns missing beats plus a short rewrite. It never merges answers before scoring.
 
 The API key must stay server-side. Never use a `VITE_`-prefixed variable for it.
 
 ## AppLink integration
 
-`APPLINK_MODE=mock` is the default and does not call Banglalink. Use it for local development. The app also has a judge simulator with a separate simulated transaction ledger.
+`APPLINK_MODE=mock` is the default and does not call Banglalink. Use it for local development. The app also has a judge simulator with a separate simulated transaction ledger. The simulator is hidden when `APPLINK_MODE=live`; set `SIMULATOR_ENABLED=false` to hide it in every mode.
 
 In live mode, the server calls only services configured through individual `APPLINK_*_URL` variables. Do not add a shared base URL or configure services that were not provisioned for your application.
 
@@ -299,17 +303,15 @@ In live mode, the server calls only services configured through individual `APPL
 | One-time report charge | `/caas/direct/debit` returns `P1003`; `/caas/otp/verify` verifies the same `requestCorrelator`; the charging notification settles the ledger |
 | Weekly pass            | Subscription register/unregister, with amount and frequency disclosure                                                                       |
 | SMS                    | `/sms/send`, including report cheat-sheets and scheduled reminders                                                                           |
-| USSD                   | `/ussd/send` response to inbound USSD requests                                                                                               |
 
 Inbound SMS also supports `STOP`, `UNSUB`, and `OFF` opt-out commands, plus `PM TIPS` and `PM FEEDBACK <shareCode> <tip>`.
 
-The five callback routes are:
+The four callback routes are:
 
 | Callback                  | Route                                          |
 | ------------------------- | ---------------------------------------------- |
 | SMS received (MO)         | `POST /api/applink/sms/receive`                |
 | SMS delivery report       | `POST /api/applink/sms/report`                 |
-| USSD received             | `POST /api/applink/ussd/receive`               |
 | Subscription notification | `POST /api/applink/subscription/notify`        |
 | Charging notification     | `POST /api/applink/caas/charging-notification` |
 
@@ -326,6 +328,7 @@ AppLink returns the result in `statusCode`, not the HTTP status. `P1003` means t
 | Billing                 | `POST /api/billing/caas/initiate`, `/api/billing/caas/verify`; `GET /api/billing/sub/status`; `POST /api/billing/sub/start`, `/api/billing/sub/stop` |
 | SMS                     | `POST /api/sms/send`, `/api/sms/cheat-sheet`; `GET /api/sms/logs`                                                                                    |
 | AI questions            | `GET /api/ai/status`; `POST /api/ai/interview/plan`, `/api/ai/ielts/plan`                                                                            |
+| AI STAR evaluation      | `POST /api/ai/interview/evaluate`                                                                                                                     |
 | Cohorts                 | `GET /api/cohorts`; `POST /api/cohorts`, `/api/cohorts/:id/invite`; `GET /api/cohorts/:id/leaderboard`                                               |
 | Simulator               | `POST /api/simulator/charge`                                                                                                                         |
 | Webhook logs            | `GET /api/webhooks/logs`                                                                                                                             |
@@ -343,14 +346,14 @@ All secrets and endpoints belong in `pitchmirror-pro/server/.env`.
 | `APPLINK_MODE`                                          | `mock` by default; `live` enables configured carrier calls                                      |
 | `APPLINK_OTP_REQUEST_URL`, `APPLINK_OTP_VERIFY_URL`     | SIM-binding OTP endpoints                                                                       |
 | `APPLINK_SMS_SEND_URL`                                  | SMS send endpoint                                                                               |
-| `APPLINK_USSD_SEND_URL`                                 | USSD send endpoint                                                                              |
 | `APPLINK_SUBSCRIPTION_SEND_URL`                         | Subscription register/unregister endpoint                                                       |
 | `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`                   | Optional base-size endpoint                                                                     |
 | `APPLINK_SUBSCRIPTION_CHARGING_INFO_URL`                | Optional subscription charging-info endpoint                                                    |
 | `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_OTP_VERIFY_URL` | CaaS endpoints; configure both or neither                                                       |
 | `APPLINK_CAAS_BALANCE_URL`                              | Optional balance endpoint; confirm provisioning first                                           |
+| `SIMULATOR_ENABLED`                                     | Defaults to `true`; set `false` to hide the simulator in every mode                              |
 | `DB_PATH`                                               | Optional SQLite database path; defaults to `server/data/pitchmirror.db` when run from `server/` |
-| `OPENROUTER_API_KEY`                                    | Optional key for AI question generation                                                         |
+| `OPENROUTER_API_KEY`                                    | Optional key for AI question generation and per-answer STAR evaluation                         |
 | `OPENROUTER_MODELS`                                     | Optional comma-separated model IDs; otherwise the server’s configured defaults are used         |
 | `OPENROUTER_BASE_URL`                                   | Optional OpenRouter API base URL                                                                |
 | `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`            | Optional OpenRouter attribution headers                                                         |
@@ -379,7 +382,7 @@ There is no dedicated automated unit or end-to-end test suite for the applicatio
 
 No production deployment configuration is included. A live deployment needs:
 
-- A stable HTTPS origin for the client, API, and all five callback routes.
+- A stable HTTPS origin for the client, API, and all four callback routes.
 - A static server egress IP registered with AppLink.
 - Public callback URLs registered in the AppLink portal and restricted to approved AppLink source IPs at the network edge.
 - Persistent storage for `DB_PATH` and an always-running API process for scheduled jobs.

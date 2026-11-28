@@ -48,12 +48,32 @@ export interface RubricScore {
   note: string;
 }
 
+export type StarBeat = "situation" | "task" | "action" | "result";
+
+export interface StarBeatResult {
+  present: boolean;
+  score: number;
+  evidence: string;
+}
+
+export interface StarEvaluation {
+  situation: StarBeatResult;
+  task: StarBeatResult;
+  action: StarBeatResult;
+  result: StarBeatResult;
+  starComplete: boolean;
+  missing: string[];
+  rewrite: string;
+  source: "ai" | "rules";
+}
+
 export interface StageResult {
   stageId: string;
   title: string;
   prompt: string;
   score: number;
   note: string;
+  star?: StarEvaluation;
 }
 
 export interface ReportAnalysis {
@@ -74,6 +94,7 @@ export interface ReportAnalysis {
   transcriptSource?: "browser" | "none";
   confidence?: "measured" | "estimated";
   fillerCount?: number;
+  starEvaluatedBy?: "ai" | "rules";
 }
 
 export interface SessionReport {
@@ -112,7 +133,7 @@ export interface SmsEvent {
   status: "delivered" | "sent" | "failed";
 }
 
-export type WebhookChannel = "caas" | "sms" | "mo" | "subscription" | "ussd";
+export type WebhookChannel = "caas" | "sms" | "mo" | "subscription";
 
 export interface WebhookEvent {
   id: string;

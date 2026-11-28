@@ -89,7 +89,8 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
 ## Features
 
 - **Two distinct arenas** — Behavioural Interview (3 competencies, STAR, think time), IELTS Speaking (full Part 1 → cue card → Part 3). Different stages, timers, prompts, rubrics and reports — not one shared practice screen.
-- **Two sources for Job and IELTS arenas** — predefined set (default) or free AI-generated questions via OpenRouter with a fallback chain. Fallbacks are refreshed at runtime from OpenRouter's live free-model list, so a retired model ID never breaks the flow. AI questions only; scoring stays local; no chat history saved.
+- **Two sources for Job and IELTS arenas** — predefined set (default) or free AI-generated questions via OpenRouter with a fallback chain. Fallbacks are refreshed at runtime from OpenRouter's live free-model list, so a retired model ID never breaks the flow. AI questions are optional; scoring keeps a deterministic fallback; no chat history saved.
+- **Per-answer AI STAR review** — each interview answer is scored independently as soon as it ends, while the next question prepares. Missing beats and a short rewrite appear on the report. The rule engine scores STAR when AI is unavailable.
 - **Free AI stack** — browser Web Speech API for the transcript (Chrome/Edge), a deterministic rule engine for scoring, and MediaPipe/WebAudio for delivery. No paid AI API required.
 - **Real on-device analysis** — `getUserMedia` + MediaPipe HolisticLandmarker
   (478 face, 33 pose, 2×21 hand landmarks), 3-second calibration, gaze/posture/gesture
@@ -103,14 +104,15 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
   only on the charging notification, comparing `paidAmount` and `balanceDue`.
 - **Weekly subscription** — disclosure recorded in `consent_log`, BDT 15 = 1500 poisha,
   one-step STOP, mirror updated from the subscriber notification.
-- **All five webhooks** — acknowledge `200 S1000` first, verify `applicationId` where
+- **All four webhooks** — acknowledge `200 S1000` first, verify `applicationId` where
   present, dedupe on the documented keys, normalise SMPP delivery statuses.
 - **MO SMS commands** — `STOP` / `UNSUB` / `OFF` opt-out, `PM TIPS`, and
   `PM FEEDBACK <shareCode> <tip>` for mentor notes.
 - **Background jobs** — 5-minute charge reconciliation (never re-debits), 1-hour pre-interview
-  SMS reminder, subscription expiry, USSD TTL, dedupe cleanup.
+  SMS reminder, subscription expiry, dedupe cleanup.
 - **Judge simulator** — sandbox charges settle in a separate ledger (`simulated = 1`) and
-  never touch real money.
+  never touch real money. The MO composer posts a carrier-shaped SMS payload to
+  `/api/applink/sms/receive`, so `PM FEEDBACK`, `PM TIPS`, and `STOP` exercise the real handler.
 
 ---
 
@@ -129,7 +131,7 @@ flowchart LR
         AUTH[JWT auth]
         ANA[Report engine]
         BILL[Billing / CaaS]
-        HOOK[5 webhooks]
+        HOOK[4 webhooks]
         JOBS[Jobs: reconcile · reminders · expiry]
         DB[(SQLite)]
     end
@@ -141,7 +143,7 @@ flowchart LR
     UI -->|initiate / verify| BILL --> DB
     BILL -->|mock| SANDBOX[Sandbox ledger]
     BILL -->|live| APPLINK[Banglalink AppLink]
-    APPLINK -->|charging + subscription + SMS + USSD| HOOK --> DB
+    APPLINK -->|charging + subscription + SMS| HOOK --> DB
     JOBS --> DB
     UI -.optional.-> GEMINI[Gemini API]
 ```
@@ -254,7 +256,8 @@ cd ../server && npm run build   # TypeScript output in server/dist
 5. **Replay** — local video is attached to the report; click timeline pins to jump.
 6. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
 7. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
-8. **Simulator** — trigger OTP SMS, a CaaS debit, the USSD menu, and inspect webhook payloads.
+8. **Simulator** — trigger OTP SMS, a CaaS debit, send an MO SMS into the inbound webhook,
+   and inspect webhook payloads. Hidden when `APPLINK_MODE=live`.
 
 > Everything above works without a carrier account. Real Applink traffic requires
 > `APPLINK_MODE=live`, live credentials and a static egress IP.
@@ -301,17 +304,16 @@ All variables live in `server/.env`.
 | `APPLINK_OTP_REQUEST_URL` | live only | `https://api.applink.com.bd/otp/request` | Per-service endpoint |
 | `APPLINK_OTP_VERIFY_URL` | live only | `…/otp/verify` | |
 | `APPLINK_SMS_SEND_URL` | live only | `…/sms/send` | |
-| `APPLINK_USSD_SEND_URL` | live only | `…/ussd/send` | |
 | `APPLINK_SUBSCRIPTION_SEND_URL` | live only | `…/subscription/send` | |
 | `APPLINK_SUBSCRIPTION_QUERY_BASE_URL` | optional | `…/subscription/query-base` | |
 | `APPLINK_SUBSCRIPTION_CHARGING_INFO_URL` | optional | `…/subscription/getSubscriberChargingInfo` | Used by reconciliation only |
 | `APPLINK_CAAS_DEBIT_URL` | live only | `…/caas/direct/debit` | Must be paired with verify |
 | `APPLINK_CAAS_OTP_VERIFY_URL` | live only | `…/caas/otp/verify` | |
 | `APPLINK_CAAS_BALANCE_URL` | optional | `…/caas/get/balance` | Confirm provisioning first |
-| `SIMULATOR_ENABLED` | no | `true` | Enables judge simulator routes |
+| `SIMULATOR_ENABLED` | no | `true` | Enables judge simulator routes in mock/simulator mode; always off in `live` |
 | `DB_PATH` | no | `data/pitchmirror.db` | SQLite file |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | no | — | Reserved; local analysis is used today |
-| `OPENROUTER_API_KEY` | optional | `sk-or-...` | Enables AI-generated job-interview questions |
+| `OPENROUTER_API_KEY` | optional | `sk-or-...` | Enables AI question generation and per-answer STAR review |
 | `OPENROUTER_MODELS` | optional | `nvidia/nemotron-3.5-super-vl:free,...` | Ordered free-model fallback chain |
 
 Startup refuses to boot with missing credentials or with only one of the two CaaS URLs.
@@ -354,11 +356,10 @@ the `statusCode` field. `P1003` means the OTP was sent — **nothing has been ch
 |---|---|
 | `POST /api/applink/sms/receive` | `requestId` |
 | `POST /api/applink/sms/report` | `requestId` + normalised `deliveryStatus` |
-| `POST /api/applink/ussd/receive` | `requestId` |
 | `POST /api/applink/subscription/notify` | `subscriberId` + `status` + `timeStamp` |
 | `POST /api/applink/caas/charging-notification` | `externalTrxId` + `statusCode` |
 
-All five return `200 {"statusCode":"S1000","statusDetail":"Success"}` even for malformed,
+All four return `200 {"statusCode":"S1000","statusDetail":"Success"}` even for malformed,
 wrong-application or duplicate payloads. The subscriber notification carries the API
 password; it is masked before it can reach a log.
 
@@ -382,7 +383,7 @@ pitchmirror-pro/
 │       ├── applink/client.ts     # single post() + contract guards
 │       ├── db/index.ts           # schema, seeds, helpers
 │       ├── routes/               # auth, sessions, billing, sms, cohorts, simulator
-│       ├── webhooks/applink.ts   # five callbacks
+│       ├── webhooks/applink.ts   # four callbacks
 │       ├── config.ts auth.ts analysis.ts charge.ts jobs.ts index.ts
 │       └── data/pitchmirror.db
 ├── docs/diagrams/               # architecture + CaaS flow figures
@@ -471,14 +472,14 @@ pitchmirror.example.com {
 ```
 
 Production checklist: `APPLINK_MODE=live`, real credentials in the host secret manager,
-HTTPS with a complete certificate chain (never disable TLS verification), the five callback
+HTTPS with a complete certificate chain (never disable TLS verification), the four callback
 URLs registered in the Applink portal, and the egress IP added to *Allowed Host Addresses*.
 
 ---
 
 ## Limitations & roadmap
 
-- **Gemini is optional.** Scoring runs free: browser Web Speech transcript + deterministic rule engine. A paid LLM can refine it later, but nothing requires an API key.
+- **Gemini is optional.** Scoring runs free: browser Web Speech transcript + deterministic rule engine. When `OPENROUTER_API_KEY` is set, interview answers get optional per-answer STAR review; the rule score remains the fallback.
 - **Browser transcript** needs Chrome or Edge; Safari/Firefox fall back to delivery-only metrics.
 - **Live Applink mode is untested** because it needs real provisioning. The code paths exist
   and follow the published contract.
@@ -488,7 +489,7 @@ URLs registered in the Applink portal, and the egress IP added to *Allowed Host 
   and `server/data/pitchmirror.db` for a pristine start.
 - **No app test suite yet** — typecheck/build plus manual and scripted e2e only.
 
-Roadmap: optional Groq/Gemini free-tier refinement · Vitest/Supertest · Redis-backed USSD/queue
+Roadmap: optional Groq/Gemini free-tier refinement · Vitest/Supertest · Redis-backed queue
 store · Caddy/VPS deployment script · real cohort leaderboard aggregation from reports.
 
 ---
