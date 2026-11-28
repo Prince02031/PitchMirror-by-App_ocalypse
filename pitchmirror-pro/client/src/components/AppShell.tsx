@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { Activity, BarChart3, Home, Smartphone, Video } from "lucide-react";
 import { cn } from "../lib/format";
-import { navigate, useRoute } from "../lib/router";
+import { navigate, navigateWithReveal, useRoute } from "../lib/router";
 
 const NAV = [
   { path: "/", label: "Home", icon: Home },
@@ -15,6 +15,13 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
 
   const active = (target: string) =>
     target === "/" ? path === "/" : path === target || path.startsWith(target + "/");
+
+  const goToTab = (target: string, event: ReactMouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX || rect.left + rect.width / 2;
+    const y = event.clientY || rect.top + rect.height / 2;
+    navigateWithReveal(target, { x, y });
+  };
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
@@ -42,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
               return (
                 <button
                   key={item.path}
-                  onClick={() => navigate(item.path)}
+                  onClick={(event) => goToTab(item.path, event)}
                   className={cn(
                     "nav-button",
                     isActive
@@ -74,7 +81,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
             return (
               <button
                 key={item.path}
-                onClick={() => navigate(item.path)}
+                onClick={(event) => goToTab(item.path, event)}
                 className={cn(
                   "nav-button nav-button--mobile",
                   active(item.path)
