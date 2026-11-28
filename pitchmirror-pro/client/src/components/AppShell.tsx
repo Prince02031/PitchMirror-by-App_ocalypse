@@ -27,11 +27,11 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
             onClick={() => navigate("/")}
             aria-label="PitchMirror Pro home"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary-bright text-[13px] font-extrabold tracking-tight text-white shadow-md">
+            <span className="brand-mark grid h-11 w-11 place-items-center rounded-2xl bg-primary text-[14px] font-black tracking-tight text-white">
               PM
             </span>
             <span className="leading-tight">
-              <span className="block font-serif text-[17px] text-ink">PitchMirror Pro</span>
+              <span className="block font-sans text-[17px] font-black text-ink">PitchMirror Pro</span>
             </span>
           </button>
 
@@ -44,10 +44,10 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
                   key={item.path}
                   onClick={() => navigate(item.path)}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition",
+                    "nav-button",
                     isActive
-                      ? "bg-primary-soft text-primary"
-                      : "text-muted hover:bg-surface-3 hover:text-ink",
+                      ? "nav-button--active"
+                      : "text-muted",
                   )}
                 >
                   <Icon size={15} />
@@ -68,7 +68,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
           </div>
         </div>
 
-        <div className="no-scrollbar flex gap-1 overflow-x-auto border-t border-line/20 px-4 py-2 md:hidden">
+        <div className="no-scrollbar flex w-full gap-1 border-t border-line/20 px-3 py-2 md:hidden">
           {NAV.map((item) => {
             const Icon = item.icon;
             return (
@@ -76,13 +76,13 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
                 key={item.path}
                 onClick={() => navigate(item.path)}
                 className={cn(
-                  "flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-semibold",
+                  "nav-button nav-button--mobile",
                   active(item.path)
-                    ? "bg-primary-soft text-primary"
-                    : "bg-white/60 text-muted",
+                    ? "nav-button--active"
+                    : "text-muted",
                 )}
               >
-                <Icon size={14} />
+                <Icon size={13} />
                 {item.label}
               </button>
             );
@@ -90,7 +90,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">{children}</main>
+      <main className="mx-auto min-w-0 w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">{children}</main>
 
       <footer className="mt-auto border-t border-line/30 bg-white/50">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-3 px-4 py-6 text-[12px] text-muted lg:px-8">

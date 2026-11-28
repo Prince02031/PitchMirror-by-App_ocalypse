@@ -16,56 +16,52 @@ export function LandingScreen() {
   const setMode = useStore((s) => s.setMode);
 
   return (
-    <div className="space-y-10">
-      <section className="pt-6 text-center">
-        <h1 className="mx-auto max-w-3xl font-serif text-[42px] leading-[1.05] tracking-tight text-ink md:text-[58px] text-balance">
+    <div className="w-full min-w-0 space-y-8 md:space-y-10">
+      <section className="landing-hero pt-5 text-center">
+        <h1 className="mx-auto w-full max-w-3xl font-sans text-[clamp(2rem,7vw,3.75rem)] font-black leading-[1.02] tracking-tight text-ink md:text-[60px] text-balance">
           Speak with poise.
           <br />
-          <span className="italic text-primary">Get honest feedback.</span>
+          <span className="landing-hero__accent">Get honest feedback.</span>
         </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-muted md:text-base">
+        <p className="mx-auto mt-4 w-full max-w-2xl px-2 text-[14px] font-bold leading-relaxed text-muted md:px-0 md:text-base">
           Rehearse interviews and IELTS — feedback billed to your SIM.
         </p>
       </section>
 
       <section>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid w-full min-w-0 gap-5 md:grid-cols-2">
           {CARDS.map(({ key, icon: Icon }) => {
             const meta = MODE_META[key];
             const activeCard = mode === key;
             return (
               <button
                 key={key}
+                type="button"
+                aria-pressed={activeCard}
                 onClick={() => {
                   setMode(key);
                   navigate(`/arena/${ARENAS[arenaForMode(key)].id}`);
                 }}
                 className={cn(
-                  "group relative flex h-full min-h-[300px] flex-col overflow-hidden rounded-2xl p-5 text-left transition-all duration-300",
-                  "bg-white/75 backdrop-blur-xl",
-                  activeCard
-                    ? "ring-2 ring-primary shadow-[0_18px_44px_-16px_rgba(163,57,0,0.35)]"
-                    : "shadow-sm hover:-translate-y-0.5 hover:shadow-md",
+                  "arena-card group relative flex h-full min-h-[300px] w-full min-w-0 flex-col overflow-hidden p-5 text-left md:p-6",
+                  key === "job" ? "arena-card--job" : "arena-card--ielts",
+                  activeCard && "is-selected",
                 )}
               >
-                <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-gradient-to-bl from-primary-soft/50 to-transparent blur-2xl transition-transform duration-500 group-hover:scale-125" />
-                <div className="flex items-start justify-between gap-3">
-                  <Chip className="bg-surface-3 text-muted">{meta.short}</Chip>
-                  <span
-                    className={cn(
-                      "grid h-11 w-11 place-items-center rounded-xl shadow-inner transition",
-                      activeCard
-                        ? "bg-primary text-white"
-                        : "bg-primary-soft text-primary group-hover:bg-primary group-hover:text-white",
-                    )}
-                  >
+                <div className="relative z-10 flex items-start justify-between gap-3">
+                  <Chip className="arena-card__tag">{meta.short}</Chip>
+                  <span className="arena-card__icon grid h-16 w-16 shrink-0 place-items-center rounded-full">
                     <Icon size={22} />
                   </span>
                 </div>
-                <h3 className="mt-4 font-serif text-[22px] leading-tight text-ink">{meta.label}</h3>
-                <p className="mt-1.5 flex-1 text-sm leading-relaxed text-muted">{meta.blurb}</p>
-                <div className="mt-5 flex items-center justify-between gap-2 border-t border-line/30 pt-3">
-                  <span className="flex items-center gap-1 text-[13px] font-semibold text-primary">
+                <h3 className="relative z-10 mt-5 min-w-0 max-w-full break-words font-sans text-[clamp(1.25rem,5.8vw,1.55rem)] font-black leading-tight text-ink md:text-[25px]">
+                  {meta.label}
+                </h3>
+                <p className="relative z-10 mt-2 min-w-0 flex-1 break-words text-[14px] font-bold leading-relaxed text-muted md:text-[15px]">
+                  {meta.blurb}
+                </p>
+                <div className="arena-card__footer relative z-10 mt-5 flex items-center justify-between gap-2">
+                  <span className="arena-cta">
                     Enter arena <ArrowRight size={15} />
                   </span>
                 </div>
