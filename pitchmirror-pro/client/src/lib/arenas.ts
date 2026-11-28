@@ -1,4 +1,4 @@
-export type ArenaId = "thesis" | "interview" | "ielts";
+export type ArenaId = "interview" | "ielts";
 export type StageKind = "prep" | "response";
 
 export interface ArenaStage {
@@ -35,73 +35,6 @@ export interface ArenaDefinition {
 }
 
 export const ARENAS: Record<ArenaId, ArenaDefinition> = {
-  thesis: {
-    id: "thesis",
-    label: "Thesis Viva Arena",
-    short: "Thesis Viva",
-    route: "/arena/thesis",
-    tagline: "Defend the work, not just describe it.",
-    durationLabel: "5 questions · ~5 min",
-    coach:
-      "Committees look for contribution, methodological justification, evidence, and awareness of limitations. Concede what is weak; defend what is strong.",
-    personas: [
-      { name: "Internal examiner", role: "Methodology, validity, sampling" },
-      { name: "External examiner", role: "Contribution, literature, impact" },
-    ],
-    rubric: [
-      { id: "argument", label: "Argument & contribution", weight: 30, description: "Clear claim, novelty, relevance to the question" },
-      { id: "method", label: "Methodology & validity", weight: 30, description: "Justification, alternatives, threats to validity" },
-      { id: "evidence", label: "Evidence & results", weight: 20, description: "Numbers, interpretation, confidence" },
-      { id: "critical", label: "Critical handling", weight: 20, description: "Conceding, defending, handling probes" },
-    ],
-    probeBank: [
-      "What is the strongest threat to the validity of your main claim?",
-      "If your result is wrong, which part of the work still stands?",
-      "Which design decision would you reverse with more time?",
-    ],
-    stages: [
-      {
-        id: "t1",
-        kind: "response",
-        title: "Opening & contribution",
-        prompt: "Summarise your thesis and its contribution in one clear minute. What is new here?",
-        detail: "Lead with the claim, then the gap, then the contribution.",
-        durationSec: 75,
-      },
-      {
-        id: "t2",
-        kind: "response",
-        title: "Methodology & validity",
-        prompt: "Why this method over the alternatives? What threatens validity?",
-        detail: "Name the alternative you rejected and the threat you cannot remove.",
-        durationSec: 90,
-      },
-      {
-        id: "t3",
-        kind: "response",
-        title: "Evidence under pressure",
-        prompt: "Which result are you least confident in, and why?",
-        detail: "Give the number, the caveat, and what would strengthen it.",
-        durationSec: 90,
-      },
-      {
-        id: "t4",
-        kind: "response",
-        title: "Limitations & future work",
-        prompt: "What would you change with six more months? What should be studied next?",
-        detail: "Show that you know the boundary of your contribution.",
-        durationSec: 75,
-      },
-      {
-        id: "t5",
-        kind: "response",
-        title: "Hostile probe",
-        prompt: "If your main claim is wrong, what part of the work still stands?",
-        detail: "Answer without becoming defensive. Separate the claim from the method.",
-        durationSec: 45,
-      },
-    ],
-  },
   interview: {
     id: "interview",
     label: "Job and Behavioural Interview Arena",
@@ -283,9 +216,7 @@ export const ARENAS: Record<ArenaId, ArenaDefinition> = {
 };
 
 export function arenaForMode(mode: string): ArenaId {
-  if (mode === "ielts") return "ielts";
-  if (mode === "job" || mode === "pitch") return "interview";
-  return "thesis";
+  return mode === "ielts" ? "ielts" : "interview";
 }
 
 export function rubricById(arena: ArenaDefinition, id: string): RubricDimension | undefined {

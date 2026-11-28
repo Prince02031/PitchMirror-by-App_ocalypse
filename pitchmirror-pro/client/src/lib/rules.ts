@@ -66,13 +66,6 @@ const DISCOURSE = [
   "while",
 ];
 
-const THESIS_TERMS = {
-  argument: ["contribution", "novel", "propose", "this thesis", "we show", "aim", "research question", "gap"],
-  method: ["method", "methodology", "dataset", "sample", "validity", "reliability", "baseline", "evaluation", "participants"],
-  evidence: ["result", "results", "improved", "increase", "decrease", "percent", "%", "accuracy", "f1", "significant"],
-  critical: ["limitation", "limitations", "however", "threat", "future work", "generalis", "generaliz", "weakness", "alternative"],
-};
-
 const STAR_TERMS = {
   situation: ["situation", "project", "team", "company", "when", "context", "at the time", "we were"],
   task: ["task", "goal", "responsible", "needed", "asked", "objective", "had to"],
@@ -165,19 +158,6 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
 
   const scores: RubricScore[] = [];
 
-  if (input.arena === "thesis") {
-    const argument = 32 + countTerms(text, THESIS_TERMS.argument) * 7 + Math.min(numbers, 3) * 4 + Math.min(wordCount, 120) * 0.12;
-    const method = 30 + countTerms(text, THESIS_TERMS.method) * 6 + countPhrase(text, "alternative") * 5 + countPhrase(text, "baseline") * 4 + countPhrase(text, "compared") * 4;
-    const evidence = 30 + numbers * 8 + countTerms(text, THESIS_TERMS.evidence) * 4;
-    const critical = 30 + countTerms(text, THESIS_TERMS.critical) * 6 + Math.min(discourse, 5) * 3;
-    scores.push(
-      rubricScore(arena, "argument", argument, hasTranscript ? "Claim markers, contribution language, specificity" : "No transcript — score is an estimate"),
-      rubricScore(arena, "method", method, hasTranscript ? "Method justification, alternatives, validity terms" : "No transcript — score is an estimate"),
-      rubricScore(arena, "evidence", evidence, hasTranscript ? "Numbers and result language in answers" : "No transcript — score is an estimate"),
-      rubricScore(arena, "critical", critical, hasTranscript ? "Limitations, concessions, counter-argument" : "No transcript — score is an estimate"),
-    );
-  }
-
   if (input.arena === "interview") {
     const starCount = Object.values(star).filter(Boolean).length;
     const starScore = 22 + starCount * 15 + Math.min(numbers, 3) * 5;
@@ -211,7 +191,6 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
 
   const sorted = scores.slice().sort((a, b) => a.score - b.score);
   const weakest = sorted[0];
-  const strongest = sorted[sorted.length - 1];
 
   const stageResults: StageResult[] = input.stages
     .filter((stage) => stage.kind === "response")
@@ -246,13 +225,9 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   if (!hasTranscript) fixes.push("Enable browser speech recognition so the next report can score content, not only delivery.");
 
   const headline =
-    input.arena === "thesis"
-      ? `${strongest?.label ?? "Delivery"} is strongest; ${weakest?.label ?? "argument"} needs the next rep.`
-      : input.arena === "interview"
-        ? `${Object.values(star).filter(Boolean).length}/4 STAR beats, ${numbers} metrics, ${wpm} WPM.`
-        : `Estimated Band ${bandFrom(readiness).toFixed(1)} · ${wpm} WPM · ${input.metrics.pauses.length} pauses.`;
-
-  const excerpt = input.prompt.trim().slice(0, 110);
+    input.arena === "interview"
+      ? `${Object.values(star).filter(Boolean).length}/4 STAR beats, ${numbers} metrics, ${wpm} WPM.`
+      : `Estimated Band ${bandFrom(readiness).toFixed(1)} · ${wpm} WPM · ${input.metrics.pauses.length} pauses.`;
 
   return {
     readinessScore: clamp(readiness, 0, 100),
@@ -287,11 +262,9 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
         : undefined,
     timelinePins: input.pins.slice().sort((a, b) => a.sec - b.sec),
     sayThisInstead:
-      input.arena === "thesis"
-        ? `Frame it as: “${excerpt}” → claim, method, evidence, limitation. Concede one weakness explicitly, then defend the contribution.`
-        : input.arena === "interview"
-          ? `Structure every story as S-T-A-R: one line of context, your task, two concrete actions, one measured result. Start with “I”.`
-          : `Extend every Part 3 answer: direct answer → reason → example → contrast. Replace pauses with a short linking phrase such as “What I mean is…”.`,
+      input.arena === "interview"
+        ? `Structure every story as S-T-A-R: one line of context, your task, two concrete actions, one measured result. Start with “I”.`
+        : `Extend every Part 3 answer: direct answer → reason → example → contrast. Replace pauses with a short linking phrase such as “What I mean is…”.`,
     topFixes: fixes.slice(0, 4),
     followUpQuestions: arena.probeBank.slice(0, 2),
     engine: "on-device",

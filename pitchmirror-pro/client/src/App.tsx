@@ -21,7 +21,7 @@ function ArenaRedirect() {
   return null;
 }
 
-const ARENA_PATHS = new Set<ArenaId>(["thesis", "interview", "ielts"]);
+const ARENA_PATHS = new Set<ArenaId>(["interview", "ielts"]);
 
 export default function App() {
   const path = useRoute();

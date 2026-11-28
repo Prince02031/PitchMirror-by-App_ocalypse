@@ -383,7 +383,7 @@ export function SimulatorScreen() {
                       </p>
                       <div className="metric mt-2 space-y-1 rounded-lg bg-surface-2 p-2.5 text-left text-[10px]">
                         <p className="flex justify-between"><span className="text-muted">Merchant</span><span className="font-semibold text-ink">PitchMirror Ltd</span></p>
-                        <p className="flex justify-between"><span className="text-muted">Item</span><span className="text-ink">Viva mock</span></p>
+                        <p className="flex justify-between"><span className="text-muted">Item</span><span className="text-ink">Interview mock</span></p>
                         <p className="flex justify-between"><span className="text-muted">Amount</span><span className="font-bold text-primary">{bdt(5)}</span></p>
                         <p className="flex justify-between"><span className="text-muted">MSISDN</span><span className="text-ink">{maskMsisdn(msisdn)}</span></p>
                       </div>

@@ -4,7 +4,7 @@
 
 **Speak with poise. Get honest feedback.**
 
-Bangladesh's privacy-first AI interview, thesis-viva and IELTS speaking coach —
+Bangladesh's privacy-first AI interview and IELTS speaking coach —
 carrier-billed on Banglalink, with video that never leaves your device.
 
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev)
@@ -23,7 +23,7 @@ Built for **AppQuest 2.0** · Theme 2: Human Potential, Health & Society · UN S
 ## Table of contents
 
 - [What it is](#what-it-is)
-- [The three arenas](#the-three-arenas)
+- [The two arenas](#the-two-arenas)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Tech stack](#tech-stack)
@@ -73,11 +73,10 @@ PitchMirror fixes all three:
 
 ---
 
-## The three arenas
+## The two arenas
 
 | Arena | Route | Run shape | Rubric |
 |---|---|---|---|
-| **Thesis Viva** | `/arena/thesis` | 5 committee questions: contribution → method → evidence → limitations → hostile probe | Argument 30 · Method 30 · Evidence 20 · Critical 20 |
 | **Behavioural Interview** | `/arena/interview` | 3 competencies × (15 s think + 90 s answer) | STAR 30 · Ownership 20 · Impact 25 · Delivery 25 |
 | **IELTS Speaking** | `/arena/ielts` | Part 1 (4 questions) → Part 2 (60 s prep + 120 s talk) → Part 3 (3 questions) | Fluency 25 · Lexis 25 · Grammar 25 · Pronunciation 25 |
 
@@ -89,7 +88,7 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
 
 ## Features
 
-- **Three distinct arenas** — Thesis Viva (committee, 5 questions), Behavioural Interview (3 competencies, STAR, think time), IELTS Speaking (full Part 1 → cue card → Part 3). Different stages, timers, prompts, rubrics and reports — not one shared practice screen.
+- **Two distinct arenas** — Behavioural Interview (3 competencies, STAR, think time), IELTS Speaking (full Part 1 → cue card → Part 3). Different stages, timers, prompts, rubrics and reports — not one shared practice screen.
 - **Two sources for Job and IELTS arenas** — predefined set (default) or free AI-generated questions via OpenRouter with a fallback chain. Fallbacks are refreshed at runtime from OpenRouter's live free-model list, so a retired model ID never breaks the flow. AI questions only; scoring stays local; no chat history saved.
 - **Free AI stack** — browser Web Speech API for the transcript (Chrome/Edge), a deterministic rule engine for scoring, and MediaPipe/WebAudio for delivery. No paid AI API required.
 - **Real on-device analysis** — `getUserMedia` + MediaPipe HolisticLandmarker
@@ -108,7 +107,7 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
   present, dedupe on the documented keys, normalise SMPP delivery statuses.
 - **MO SMS commands** — `STOP` / `UNSUB` / `OFF` opt-out, `PM TIPS`, and
   `PM FEEDBACK <shareCode> <tip>` for mentor notes.
-- **Background jobs** — 5-minute charge reconciliation (never re-debits), 1-hour pre-viva
+- **Background jobs** — 5-minute charge reconciliation (never re-debits), 1-hour pre-interview
   SMS reminder, subscription expiry, USSD TTL, dedupe cleanup.
 - **Judge simulator** — sandbox charges settle in a separate ledger (`simulated = 1`) and
   never touch real money.
@@ -246,8 +245,7 @@ cd ../server && npm run build   # TypeScript output in server/dist
 
 ## Demo walkthrough
 
-1. **Pick an arena** — Job Interview or IELTS Speaking from the landing cards
-   (Thesis Viva is available directly at `/arena/thesis`).
+1. **Pick an arena** — Job Interview or IELTS Speaking from the landing cards.
 2. **Start** — allow camera + mic for video, or choose *Use microphone only*.
 3. **Run** — answer each stage; the timer auto-advances, or press *Next question*.
    IELTS Part 2 shows a cue card and notes during the preparation minute.
@@ -444,8 +442,8 @@ bash ../.agents/skills/applink/scripts/test-callbacks.sh http://localhost:4000
 # missing fields, oversized, duplicate
 ```
 
-Verified behaviours: three arena flows (thesis committee, interview STAR, IELTS parts with cue-card
-notes) → persisted report with rubric and per-question scores; auto-advance timers; custom abstract;
+Verified behaviours: two arena flows (interview STAR, IELTS parts with cue-card
+notes) → persisted report with rubric and per-question scores; auto-advance timers;
 camera denial with mic-only fallback; local video replay from IndexedDB; CaaS unlock; partial
 payments never unlock; `PM TIPS`, `STOP`, and `PM FEEDBACK <shareCode>` over MO SMS; subscription
 start/stop with consent evidence; cohort create/invite/leaderboard.

@@ -42,11 +42,9 @@ export function buildAnalysis(
       : `Let me address that directly. ${excerpt}. The core of my answer is that I focused on the problem first, then the method, and finally the measurable result, because that is the order a strict committee or interviewer actually evaluates.`);
 
   const sayThisInstead =
-    mode === "thesis"
-      ? `To frame it precisely: ${excerpt}. Our method addresses the constraint directly, and the evaluation shows a measurable improvement over the baseline while acknowledging the validation limits.`
-      : mode === "ielts"
-        ? `What makes it genuinely difficult is not the interface itself, but the fact that its structure keeps shifting. That inconsistency, rather than complexity, is what costs users time.`
-        : `The situation was clear: activation was leaking at the first step. My task was to reverse that. I rebuilt onboarding into three guided steps, instrumented each drop-off, and the result was a material lift in week-one retention.`;
+    mode === "ielts"
+      ? `What makes it genuinely difficult is not the interface itself, but the fact that its structure keeps shifting. That inconsistency, rather than complexity, is what costs users time.`
+      : `The situation was clear: activation was leaking at the first step. My task was to reverse that. I rebuilt onboarding into three guided steps, instrumented each drop-off, and the result was a material lift in week-one retention.`;
 
   const fixes: string[] = [];
   if (metrics.wpm > 168) fixes.push("Bring pace down into the 140–160 WPM band; pause at section changes.");
@@ -64,20 +62,15 @@ export function buildAnalysis(
           "Why do you think that experience is common for first-time users?",
           "How would you redesign it if you had one week?",
         ]
-      : mode === "thesis"
+      : mode === "pitch"
         ? [
-            "What is the strongest threat to the validity of that result?",
-            "Which design decision would you reverse with more time?",
+            "Why will this win against a well-funded incumbent?",
+            "What evidence do you have that the unit economics survive scale?",
           ]
-        : mode === "pitch"
-          ? [
-              "Why will this win against a well-funded incumbent?",
-              "What evidence do you have that the unit economics survive scale?",
-            ]
-          : [
-              "What would you do differently if the result had not appeared?",
-              "How did you measure the impact, and who disagreed with it?",
-            ];
+        : [
+            "What would you do differently if the result had not appeared?",
+            "How did you measure the impact, and who disagreed with it?",
+          ];
 
   const bandBase = clamp(Math.round((3.5 + readiness * 0.05) * 2) / 2, 4, 9);
 

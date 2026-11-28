@@ -36,13 +36,12 @@ PitchMirror helps candidates practise spoken answers, review delivery, and prepa
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | Interview practice      | Three behavioural competencies with timed preparation and answers                            |
 | IELTS Speaking practice | Part 1 questions, Part 2 cue card, and Part 3 discussion                                     |
-| Thesis viva practice    | Five examiner-style stages, available at `/arena/thesis`                                     |
 | Delivery feedback       | Estimates pace, pauses, fillers, gaze, posture, and gestures                                 |
 | Local replay            | Stores camera video in the current browser profile and links flagged moments to the timeline |
 | AI question sets        | Optional OpenRouter free-model generation for Job Interview and IELTS only                   |
 | Carrier integration     | Prototype OTP, SMS, USSD, subscription, and two-step CaaS flows through the backend          |
 
-The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**. Thesis Viva is still available directly at `/arena/thesis`.
+The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**.
 
 ## Practice arenas
 
@@ -50,7 +49,6 @@ The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**. The
 | ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Job and Behavioral Interview | `/arena/interview` | Ownership, failure, and conflict; 15 seconds to prepare and 90 seconds to answer each                                  | Generates three behavioural questions from role or topic context       |
 | IELTS Speaking               | `/arena/ielts`     | Part 1: four 25-second questions; Part 2: 60-second preparation and 120-second talk; Part 3: three 45-second questions | Generates the same three-part structure; choose target band 6, 7, or 8 |
-| Thesis Viva                  | `/arena/thesis`    | Five stages: contribution, methodology, evidence, limitations, and a challenging probe                                 | No AI-generated question option                                        |
 
 Each arena has its own prompts, stages, timers, rubric, and report details. Scores are produced by a deterministic rule engine; OpenRouter generates questions only. IELTS band estimates are practice estimates, not official IELTS scores.
 
@@ -60,7 +58,6 @@ Each arena has its own prompts, stages, timers, rubric, and report details. Scor
 flowchart TD
     HOME[Home] --> JOB[Job Interview]
     HOME --> IELTS[IELTS Speaking]
-    HOME -. direct route .-> THESIS[Thesis Viva]
 
     JOB --> JCHOICE{Question source}
     IELTS --> ICHOICE{Question source}
@@ -79,7 +76,6 @@ flowchart TD
     JPREVIEW --> BRIEF
     IFIXED --> BRIEF
     IPREVIEW --> BRIEF
-    THESIS --> BRIEF
 
     BRIEF --> RUN[Timed practice]
     RUN --> REPORT[Report detail]

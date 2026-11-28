@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeft,
@@ -11,7 +11,6 @@ import {
   Eye,
   EyeOff,
   Gauge,
-  GraduationCap,
   Loader2,
   ListChecks,
   Mic,
@@ -50,14 +49,12 @@ interface Props {
 
 type Phase = "brief" | "prep" | "response" | "finishing";
 
-const ARENA_ICON: Record<ArenaId, typeof GraduationCap> = {
-  thesis: GraduationCap,
+const ARENA_ICON: Record<ArenaId, typeof Briefcase> = {
   interview: Briefcase,
   ielts: Mic,
 };
 
 const MODE_OF: Record<ArenaId, Mode> = {
-  thesis: "thesis",
   interview: "job",
   ielts: "ielts",
 };
@@ -107,13 +104,9 @@ export function ArenaRunner({ arena }: Props) {
   const storeMode = MODE_OF[arena];
   const addReport = useStore((s) => s.addReport);
   const setMode = useStore((s) => s.setMode);
-  const draftPrompt = useStore((s) => s.draftPrompt);
-  const setDraftPrompt = useStore((s) => s.setDraftPrompt);
 
   const [phase, setPhase] = useState<Phase>("brief");
-  const [entry, setEntry] = useState<"select" | "predefined" | "ai">(
-    arena === "thesis" ? "predefined" : "select",
-  );
+  const [entry, setEntry] = useState<"select" | "predefined" | "ai">("select");
   const [aiStages, setAiStages] = useState<ArenaStage[] | null>(null);
   const [aiMeta, setAiMeta] = useState<{ model: string; context: string } | null>(null);
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
@@ -163,15 +156,7 @@ export function ArenaRunner({ arena }: Props) {
   const finishingRef = useRef(false);
   const advanceRef = useRef<() => void>(() => undefined);
 
-  const stages = useMemo(() => {
-    const base = aiStages ?? definition.stages;
-    if (!draftPrompt.trim() || arena !== "thesis") return base;
-    return base.map((item, index) =>
-      index === 0 && item.kind === "response"
-        ? { ...item, title: "Custom abstract", prompt: draftPrompt.trim() }
-        : item,
-    );
-  }, [aiStages, arena, definition.stages, draftPrompt]);
+  const stages = aiStages ?? definition.stages;
 
   const stage = stageIndex >= 0 ? stages[stageIndex] : null;
   const stageDuration = stage?.durationSec ?? 0;
@@ -271,13 +256,12 @@ export function ArenaRunner({ arena }: Props) {
   }, [setMode, storeMode]);
 
   useEffect(() => {
-    setEntry(arena === "thesis" ? "predefined" : "select");
+    setEntry("select");
     setAiStages(null);
     setAiMeta(null);
   }, [arena]);
 
   useEffect(() => {
-    if (arena === "thesis") return;
     void api.aiStatus().then((response) => {
       setAiEnabled(response ? Boolean(response.enabled) : false);
     });
@@ -544,9 +528,8 @@ export function ArenaRunner({ arena }: Props) {
     } else {
       addReport(report);
     }
-    setDraftPrompt("");
     navigate(`/report/${finalId}`);
-  }, [addReport, arena, cleanupMedia, definition.tagline, notes, setDraftPrompt, stages, storeMode, visionState]);
+  }, [addReport, arena, cleanupMedia, definition.tagline, notes, stages, storeMode, visionState]);
 
   const advanceStage = useCallback(() => {
     if (finishingRef.current) return;
@@ -799,18 +782,16 @@ export function ArenaRunner({ arena }: Props) {
             ) : null}
           </div>
           <div className="flex items-center gap-2">
-            {arena !== "thesis" ? (
-              <button
-                onClick={() => {
-                  setAiStages(null);
-                  setAiMeta(null);
-                  setEntry("select");
-                }}
-                className={GLASS_PILL}
-              >
-                Change question source
-              </button>
-            ) : null}
+            <button
+              onClick={() => {
+                setAiStages(null);
+                setAiMeta(null);
+                setEntry("select");
+              }}
+              className={GLASS_PILL}
+            >
+              Change question source
+            </button>
             <button onClick={() => navigate("/")} className={GLASS_PILL}>
               Switch arena
             </button>
@@ -986,33 +967,10 @@ export function ArenaRunner({ arena }: Props) {
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-7">
-          {arena === "thesis" ? (
-            <div className="card">
-              <div className="flex flex-wrap items-center gap-2">
-                <Chip tone="primary">Committee room</Chip>
-                {definition.personas.map((persona) => (
-                  <Chip key={persona.name}>
-                    <Users size={12} /> {persona.name}
-                  </Chip>
-                ))}
-              </div>
-              <h2 className="mt-3 font-serif text-2xl text-ink">{stage?.title}</h2>
-              <p className="mt-2 font-serif text-[19px] italic leading-snug text-ink">“{stage?.prompt}”</p>
-              {stage?.detail ? <p className="mt-2 text-[12px] text-muted">{stage.detail}</p> : null}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {definition.rubric.map((dimension) => (
-                  <span key={dimension.id} className="rounded-full bg-surface-3 px-2.5 py-1 text-[10px] font-semibold text-muted">
-                    {dimension.label}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
           {arena === "interview" ? (
             <div className="card">
               <div className="flex flex-wrap items-center gap-2">
-                <Chip tone="primary">Hiring manager</Chip>
+                <Chip tone="primary">Interviewer</Chip>
                 <Chip>{stage?.competency ?? "Competency"}</Chip>
                 {phase === "prep" ? <Chip tone="good">think time</Chip> : null}
               </div>

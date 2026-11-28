@@ -53,7 +53,7 @@ export function startJobs(): void {
       .all() as ReminderRow[];
     for (const row of rows) {
       const text =
-        "[PitchMirror SMS] 1 hour to your viva. Slow the first 30 seconds, one idea per sentence. You are ready.";
+        "[PitchMirror SMS] 1 hour to your interview. Slow the first 30 seconds, one idea per sentence. You are ready.";
       if (config.mode === "live") {
         void applink
           .sendSms([row.msisdn], text)
@@ -61,16 +61,16 @@ export function startJobs(): void {
             const reqId = typeof resp.requestId === "string" ? resp.requestId : null;
             logSms(row.user_id, "out", row.msisdn, text, "sent", reqId);
             db.prepare("UPDATE sessions SET sms_reminder_sent = 1 WHERE id = ?").run(row.id);
-            logWebhook("sms", "out", { sessionId: row.id, kind: "pre-viva-reminder", requestId: reqId }, String(resp.statusCode ?? "S1000"));
+            logWebhook("sms", "out", { sessionId: row.id, kind: "pre-interview-reminder", requestId: reqId }, String(resp.statusCode ?? "S1000"));
           })
           .catch((err: unknown) => {
             const code = err instanceof Error && "statusCode" in err ? String(err.statusCode) : "E1601";
-            logWebhook("sms", "out", { sessionId: row.id, kind: "pre-viva-reminder", error: code }, code);
+            logWebhook("sms", "out", { sessionId: row.id, kind: "pre-interview-reminder", error: code }, code);
           });
       } else {
         logSms(row.user_id, "out", row.msisdn, text, "sent");
         db.prepare("UPDATE sessions SET sms_reminder_sent = 1 WHERE id = ?").run(row.id);
-        logWebhook("sms", "out", { sessionId: row.id, kind: "pre-viva-reminder" }, "S1000");
+        logWebhook("sms", "out", { sessionId: row.id, kind: "pre-interview-reminder" }, "S1000");
       }
     }
   }, 60 * 1000);

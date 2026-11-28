@@ -72,14 +72,6 @@ export const MODE_META: Record<
   Mode,
   { label: string; short: string; blurb: string; cue: string; target: number }
 > = {
-  thesis: {
-    label: "Thesis & Defense Viva",
-    short: "Thesis Viva",
-    blurb:
-      "Practice aggressive committee cross-examinations, methodology scrutiny and literature gaps with poised, scholarly articulation.",
-    cue: "Defend your methodology, limitations and contribution in a strict academic viva.",
-    target: 90,
-  },
   job: {
     label: "Job and Behavioral Interview Section",
     short: "Job Interview",
@@ -103,7 +95,7 @@ export const MODE_META: Record<
     target: 60,
   },
   custom: {
-    label: "Custom Viva",
+    label: "Custom Practice",
     short: "Custom",
     blurb: "Paste any abstract, job description or topic and get a tailored oral defense.",
     cue: "Custom question from your pasted material.",
