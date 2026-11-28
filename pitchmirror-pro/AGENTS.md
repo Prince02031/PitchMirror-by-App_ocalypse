@@ -1,4 +1,4 @@
-# PitchMirror Pro — Agent Instructions
+# PitchMirror — Agent Instructions
 
 Read and strictly follow `.applink/AGENTS.md` for every Banglalink AppLink endpoint,
 `statusCode` check, CaaS idempotency rule, webhook contract and go-live requirement.

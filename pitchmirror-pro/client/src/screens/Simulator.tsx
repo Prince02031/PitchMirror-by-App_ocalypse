@@ -21,7 +21,7 @@ import type { WebhookChannel } from "../lib/types";
 type Tab = "sms" | "caas" | "ussd";
 type Filter = "all" | WebhookChannel;
 
-const USSD_MENU = `PitchMirror Pro Self-Care
+const USSD_MENU = `PitchMirror Self-Care
 1. Check Pass Validity
 2. Buy 1x Practice Run (BDT 5)
 3. Weekly Unlimited Pack (BDT 15)

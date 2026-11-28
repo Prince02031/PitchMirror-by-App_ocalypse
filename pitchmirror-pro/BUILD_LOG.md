@@ -1,4 +1,4 @@
-# PitchMirror Pro — Build Log & Project Status
+# PitchMirror — Build Log & Project Status
 
 Last updated: 2026-11-27
 Workspace: `C:\applink\pitchmirror-pro`
@@ -10,7 +10,7 @@ remains. It is the single source of truth for the current state of the project.
 
 ## 1. What this project is
 
-PitchMirror Pro is an AI interview / thesis-viva / IELTS speaking coach for Bangladesh,
+PitchMirror is an AI interview / thesis-viva / IELTS speaking coach for Bangladesh,
 built for AppQuest 2.0 (Theme 2: Human Potential, Health & Society; UN SDG 4 & 8).
 Webcam video stays local in the browser (IndexedDB); a compact audio clip and vision
 telemetry drive analysis. Monetisation uses Banglalink AppLink: BDT 5 per report (CaaS

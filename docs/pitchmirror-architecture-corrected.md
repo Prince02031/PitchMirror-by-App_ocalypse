@@ -1,4 +1,4 @@
-# PitchMirror Pro — Corrected Architecture & Implementation Spec (v2)
+# PitchMirror — Corrected Architecture & Implementation Spec (v2)
 
 Supersedes the errors and gaps in `PitchMirror_Pro_Complete_Design_Workflow_and_Architecture.pdf`.
 Source of truth for the Applink contract: `.agents/skills/applink/` (catalog, curl reference, status codes).

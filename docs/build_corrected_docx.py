@@ -1,4 +1,4 @@
-# Build the corrected PitchMirror Pro architecture document (.docx)
+# Build the corrected PitchMirror architecture document (.docx)
 from pathlib import Path
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor
@@ -159,14 +159,14 @@ style.font.name = "Calibri"
 style.font.size = Pt(10.5)
 style.font.color.rgb = DARK
 
-doc.core_properties.title = "PitchMirror Pro — Full Design Workflow, Tech Stack & System Architecture (Corrected v2)"
-doc.core_properties.author = "PitchMirror Pro — AppQuest 2.0"
+doc.core_properties.title = "PitchMirror — Full Design Workflow, Tech Stack & System Architecture (Corrected v2)"
+doc.core_properties.author = "PitchMirror — AppQuest 2.0"
 doc.core_properties.subject = "AppQuest 2.0, Theme 2, Category 05 (UN SDG 4 & 8)"
 
 # Footer
 footer_p = doc.sections[0].footer.paragraphs[0]
 footer_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-fr = footer_p.add_run("PitchMirror Pro  |  Corrected Architecture v2  |  Page ")
+fr = footer_p.add_run("PitchMirror  |  Corrected Architecture v2  |  Page ")
 fr.font.size = Pt(8)
 fr.font.color.rgb = GRAY
 run = footer_p.add_run()
@@ -186,7 +186,7 @@ kr.font.color.rgb = ORANGE
 
 title = doc.add_paragraph()
 title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-tr = title.add_run("PitchMirror Pro")
+tr = title.add_run("PitchMirror")
 tr.font.size = Pt(34)
 tr.bold = True
 tr.font.color.rgb = DARK
@@ -240,7 +240,7 @@ for idx, (label, value) in enumerate(data):
 
 # ---------------- 01 ----------------
 h1(doc, "01  Product Overview, Market Problem & Business Model")
-para(doc, "PitchMirror Pro is Bangladesh's first carrier-billed AI Interview, Viva, and IELTS Speaking Coach. "
+para(doc, "PitchMirror is Bangladesh's first carrier-billed AI Interview, Viva, and IELTS Speaking Coach. "
           "It solves three structural gaps: (1) students receive polite 'bhalo hoyeche' feedback instead of objective "
           "eye-contact, posture, pace, and English/Banglish filler diagnostics; (2) global AI tools like Yoodli, "
           "ELSA Speak, and FinalRound AI require USD 15-49/month international credit cards that ~98% of Bangladeshi "
@@ -267,12 +267,12 @@ add_table(doc,
 
 # ---------------- 02 ----------------
 h1(doc, "02  Full Step-by-Step Design Workflow (Steps 1-8)")
-para(doc, "PitchMirror Pro operates across six lean screens connected by an eight-step execution pipeline. Raw webcam "
+para(doc, "PitchMirror operates across six lean screens connected by an eight-step execution pipeline. Raw webcam "
           "video stays strictly inside browser IndexedDB while a compact audio clip (~250 KB Opus) and vision telemetry "
           "drive a single-call multimodal AI coaching flow and seamless Banglalink carrier billing.")
 
 figure(doc, FIG / "page2_0.png",
-       "Figure 1: Complete 8-step PitchMirror Pro user and system workflow across all 6 screens, including the 30-second AI Follow-Up Drill loop.")
+       "Figure 1: Complete 8-step PitchMirror user and system workflow across all 6 screens, including the 30-second AI Follow-Up Drill loop.")
 
 h2(doc, "Step 1 — Onboarding, Mode Selection & One-Time OTP Binding (Screen #1: Landing & Mode Picker)")
 bullet(doc, " The user picks Thesis Viva, Job Interview (Tech / Bank / Corporate), IELTS Speaking Part 2, or Startup Pitch — or pastes a custom viva question or job description.", "Mode & Prompt Setup:")
@@ -361,7 +361,7 @@ add_table(doc,
 # ---------------- 04 ----------------
 h1(doc, "04  3-Tier System Architecture & API Contracts")
 figure(doc, FIG / "page6_0.png",
-       "Figure 2: Three-tier PitchMirror Pro architecture enforcing strict zero-video privacy, secure backend credential isolation, and dual Live/Mock AppLink routing.")
+       "Figure 2: Three-tier PitchMirror architecture enforcing strict zero-video privacy, secure backend credential isolation, and dual Live/Mock AppLink routing.")
 
 h2(doc, "Core Privacy & Bandwidth Boundary")
 bullet(doc, " Storing 30 FPS webcam recordings inside browser IndexedDB eliminates cloud storage bills, cuts per-session upload payload to ~250 KB audio (ideal for Bangladeshi campus/mobile Wi-Fi), and makes the 'Video Never Leaves Your Device' claim verifiable live in browser DevTools. The uploaded audio is deleted immediately after analysis.", "Zero-Video Cloud Footprint:")
@@ -434,7 +434,7 @@ figure(doc, FIG / "page8_0.png",
        "Figure 3: Two-step AppLink CaaS payment flow enforcing SQLite externalTrxId idempotency and same-correlator OTP retries.")
 
 add_table(doc,
-          ["AppLink API", "Exact Endpoints & Webhooks", "Role in PitchMirror Pro"],
+          ["AppLink API", "Exact Endpoints & Webhooks", "Role in PitchMirror"],
           [
               [("CaaS (Direct Carrier Billing)", True),
                "POST /caas/direct/debit\nPOST /caas/otp/verify\nWebhook: /api/applink/caas/charging-notification",

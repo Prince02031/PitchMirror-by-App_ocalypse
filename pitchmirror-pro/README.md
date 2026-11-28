@@ -1,6 +1,6 @@
 <div align="center">
 
-# PitchMirror Pro
+# PitchMirror
 
 **Speak with poise. Get honest feedback.**
 
@@ -47,7 +47,7 @@ Students in Bangladesh get polite "bhalo hoyeche" feedback instead of objective 
 International AI interview tools cost USD 15–49/month and need cards most students do not have.
 Career centres and HR teams still screen spoken English by hand.
 
-PitchMirror Pro fixes all three:
+PitchMirror fixes all three:
 
 - **On-device vision** — MediaPipe Holistic runs in the browser at ~8 FPS. Webcam video is
   recorded into IndexedDB and never uploaded. Only a compact audio clip and vision telemetry

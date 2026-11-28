@@ -32,13 +32,13 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
           <button
             className="flex items-center gap-2.5 text-left"
             onClick={() => navigate("/")}
-            aria-label="PitchMirror Pro home"
+            aria-label="PitchMirror home"
           >
             <span className="brand-mark grid h-11 w-11 place-items-center rounded-2xl bg-primary text-[14px] font-black tracking-tight text-white">
               PM
             </span>
             <span className="leading-tight">
-              <span className="block font-sans text-[17px] font-black text-ink">PitchMirror Pro</span>
+              <span className="block font-sans text-[17px] font-black text-ink">PitchMirror</span>
             </span>
           </button>
 
@@ -106,7 +106,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
             <span className="text-line">•</span>
             <span>BDT pricing · STOP anytime</span>
             <span className="text-line">•</span>
-            <span className="metric">© 2026 PitchMirror Pro</span>
+            <span className="metric">© 2026 PitchMirror</span>
           </div>
         </div>
       </footer>

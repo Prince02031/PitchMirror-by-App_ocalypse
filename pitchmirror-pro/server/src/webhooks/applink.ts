@@ -142,7 +142,7 @@ webhooksRouter.post("/sms/report", (req, res) => {
 });
 
 const USSD_ROOT_MENU =
-  "PitchMirror Pro\n1. My Top 3 Fixes\n2. Quick Prompt\n3. Prep Pass (BDT 15/wk)\n0. Exit";
+  "PitchMirror\n1. My Top 3 Fixes\n2. Quick Prompt\n3. Prep Pass (BDT 15/wk)\n0. Exit";
 
 const USSD_PROMPTS = [
   "Thesis: State your core contribution and 1 limitation in 60s.",
@@ -213,7 +213,7 @@ webhooksRouter.post("/ussd/receive", (req, res) => {
         replyOp = "mt-cont";
         nextNode = "pass";
       } else if (input === "0") {
-        replyText = "Good luck with your interview! - PitchMirror Pro";
+        replyText = "Good luck with your interview! - PitchMirror";
         replyOp = "mt-fin";
         nextNode = null;
       } else {

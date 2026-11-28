@@ -222,7 +222,6 @@ export function ProgressScreen() {
     <div className="space-y-5">
       <SectionHead
         title="My oral evolution & readiness velocity"
-        desc="Historical performance across thesis, corporate and IELTS sessions — all measured on this device."
       />
 
       <div className="grid gap-4 lg:grid-cols-12">
