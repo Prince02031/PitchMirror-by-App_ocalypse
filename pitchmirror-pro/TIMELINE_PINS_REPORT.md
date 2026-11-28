@@ -1,6 +1,6 @@
 # Timeline Pins — Presentation Report
 
-Standalone report for the PitchMirror Pro timeline-pin feature. Not part of the README.
+Standalone report for the PitchMirror timeline-pin feature. Not part of the README.
 
 ## 1. Problem
 

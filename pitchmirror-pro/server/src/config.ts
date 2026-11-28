@@ -67,7 +67,7 @@ export const config = {
     .map((model) => model.trim())
     .filter(Boolean),
   openrouterSiteUrl: process.env.OPENROUTER_SITE_URL ?? "http://localhost:5173",
-  openrouterAppName: process.env.OPENROUTER_APP_NAME ?? "PitchMirror Pro",
+  openrouterAppName: process.env.OPENROUTER_APP_NAME ?? "PitchMirror",
   simulatorEnabled: process.env.SIMULATOR_ENABLED === "true",
   endpoints,
 } as const;

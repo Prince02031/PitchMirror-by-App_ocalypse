@@ -1,4 +1,4 @@
-# PitchMirror Pro
+# PitchMirror
 
 **Practice interviews and IELTS speaking. Review clear, measurable feedback.**
 
@@ -30,7 +30,7 @@ A browser-based speaking coach built for **AppQuest 2.0** (Human Potential, Heal
 
 ## Product overview
 
-PitchMirror Pro helps candidates practise spoken answers, review delivery, and prepare for real interviews or IELTS Speaking tests.
+PitchMirror helps candidates practise spoken answers, review delivery, and prepare for real interviews or IELTS Speaking tests.
 
 | Capability              | What it does                                                                                 |
 | ----------------------- | -------------------------------------------------------------------------------------------- |

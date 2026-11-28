@@ -33,7 +33,7 @@ app.get("/api/health", (_req, res) => {
   const reports = db.prepare("SELECT COUNT(*) AS n FROM reports").get() as { n: number };
   res.json({
     ok: true,
-    service: "pitchmirror-pro-api",
+    service: "pitchmirror-api",
     mode: config.mode,
     db: dbFile,
     reports: reports.n,
@@ -70,6 +70,6 @@ app.use((_req, res) => {
 startJobs();
 
 app.listen(config.port, () => {
-  console.log(`PitchMirror Pro API on :${config.port} (mode: ${config.mode})`);
+  console.log(`PitchMirror API on :${config.port} (mode: ${config.mode})`);
   console.log(`SQLite: ${dbFile}`);
 });
