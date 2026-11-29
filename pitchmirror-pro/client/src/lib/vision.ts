@@ -661,8 +661,8 @@ export async function startVision(
 
         const combinedDev = clamp(
           Math.max(yawPen, pitchPen, irisPen * 0.85) +
-            rollPen * 0.35 +
-            0.22 * Math.min(yawPen, pitchPen),
+          rollPen * 0.35 +
+          0.22 * Math.min(yawPen, pitchPen),
           0,
           1,
         );
@@ -980,6 +980,8 @@ export async function startVision(
       badPostureStartSec = 0;
       badPostureLogged = false;
       lastPosturePinSec = -99;
+      tiltStartSec = 0;
+      tiltLogged = false;
       gestureActive = false;
       gestureCount = 0;
       shoulderWindow.length = 0;
