@@ -34,6 +34,7 @@ import {
   type RubricDimension,
 } from "../lib/arenas";
 import { clamp, cn, fmtClock, uid } from "../lib/format";
+import { pickFillerText, findFillers, banglaLabel } from "../lib/fillers";
 import { analyseWithRules, applyInterviewStar, aiStarToEvaluation, ruleStarEvaluation, starSnapshot, type AiStarAnswer, type StageCapture } from "../lib/rules";
 import { api } from "../lib/api";
 import { createRecorder, saveVideo, type RecorderHandle } from "../lib/recorder";
@@ -160,9 +161,11 @@ export function ArenaRunner({ arena }: Props) {
   const starPromisesRef = useRef<Map<string, Promise<void>>>(new Map());
   const aiStarsRef = useRef<Map<string, AiStarAnswer>>(new Map());
   const starModelRef = useRef<string | null>(null);
+  const banglishTextsRef = useRef<string[]>([]);
 
   const [answerStars, setAnswerStars] = useState<Record<string, StarEvaluation>>({});
   const [starLoading, setStarLoading] = useState<Record<string, boolean>>({});
+  const [banglishLive, setBanglishLive] = useState<string[]>([]);
 
   const stages = aiStages ?? definition.stages;
 
@@ -541,6 +544,12 @@ export function ArenaRunner({ arena }: Props) {
       pins,
       stages: capturesRef.current,
       notes,
+      fillerTexts: [
+        ...speechSegmentsRef.current.map((segment) =>
+          pickFillerText(segment.text, segment.alternatives),
+        ),
+        ...banglishTextsRef.current,
+      ],
     });
     if (analysis.transcriptSource === "browser" && typeof analysis.fillerCount === "number") {
       metrics.fillers = analysis.fillerCount;
@@ -641,8 +650,10 @@ export function ArenaRunner({ arena }: Props) {
     starPromisesRef.current.clear();
     aiStarsRef.current.clear();
     starModelRef.current = null;
+    banglishTextsRef.current = [];
     setAnswerStars({});
     setStarLoading({});
+    setBanglishLive([]);
     transcriptLenRef.current = 0;
     transcriptRef.current = "";
     setTranscript("");
@@ -664,6 +675,17 @@ export function ArenaRunner({ arena }: Props) {
           setTranscript(text);
         },
         {
+          audioTrack: streamRef.current?.getAudioTracks()[0],
+          onBanglish: (text) => {
+            banglishTextsRef.current.push(text);
+            const labels = findFillers(text)
+              .filter((hit) => hit.category === "banglish")
+              .map((hit) => banglaLabel(hit.term))
+              .filter(Boolean);
+            if (labels.length > 0) {
+              setBanglishLive((current) => [...new Set([...current, ...labels])].slice(-6));
+            }
+          },
           onSegment: (segment) => {
             if (currentStageRef.current?.kind !== "response") return;
             const startSec = Math.max(
@@ -676,6 +698,7 @@ export function ArenaRunner({ arena }: Props) {
             );
             speechSegmentsRef.current.push({
               text: segment.text,
+              alternatives: segment.alternatives,
               startSec,
               endSec,
             });
@@ -1332,6 +1355,12 @@ export function ArenaRunner({ arena }: Props) {
             <p className="mt-1 max-h-32 overflow-y-auto text-[11px] leading-relaxed text-muted">
               {transcript || (speechOn ? "Listening…" : "Speech recognition is unavailable in this browser. Use Chrome or Edge for content scoring.")}
             </p>
+            {banglishLive.length > 0 ? (
+              <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                <span className="font-semibold text-primary">Bangla fillers:</span>{" "}
+                {banglishLive.join(" · ")}
+              </p>
+            ) : null}
             {phase === "response" && arena === "ielts" ? (
               <p className="mt-1 text-[10px] text-soft">
                 Estimated band updates after the run; this is not an official IELTS score.

@@ -36,7 +36,7 @@ PitchMirror helps candidates practise spoken answers, review delivery, and prepa
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | Interview practice      | Three behavioural competencies with timed preparation and answers                            |
 | IELTS Speaking practice | Part 1 questions, Part 2 cue card, and Part 3 discussion                                     |
-| Delivery feedback       | Estimates pace, pauses, fillers, gaze, posture, and gestures                                 |
+| Delivery feedback       | Estimates pace, pauses, English and Banglish fillers, gaze, posture, and gestures           |
 | Local replay            | Stores camera video in the current browser profile and links flagged moments to the timeline |
 | AI question sets        | Optional OpenRouter free-model generation for Job Interview and IELTS only                   |
 | AI STAR review          | Optional per-answer STAR scoring for the Job Interview arena; rule fallback stays available  |

@@ -67,6 +67,21 @@ export interface StarEvaluation {
   source: "ai" | "rules";
 }
 
+export type FillerCategory = "english" | "banglish";
+
+export interface FillerTermCount {
+  term: string;
+  matched: string;
+  category: FillerCategory;
+  count: number;
+}
+
+export interface FillerBreakdown {
+  english: number;
+  banglish: number;
+  terms: FillerTermCount[];
+}
+
 export interface StageResult {
   stageId: string;
   title: string;
@@ -94,6 +109,7 @@ export interface ReportAnalysis {
   transcriptSource?: "browser" | "none";
   confidence?: "measured" | "estimated";
   fillerCount?: number;
+  fillerBreakdown?: FillerBreakdown;
   starEvaluatedBy?: "ai" | "rules";
 }
 
