@@ -409,12 +409,20 @@
   }
   .arena-card--job {
     background: linear-gradient(145deg, #fff4ec 0%, var(--color-card-peach) 100%);
+    border-color: var(--color-primary);
+    box-shadow:
+      0 7px 0 rgba(163, 57, 0, 0.22),
+      0 18px 34px -22px rgba(26, 28, 27, 0.3);
   }
   .arena-card--job::before {
     background: radial-gradient(circle, rgba(255, 255, 255, 0.9), rgba(255, 219, 206, 0.1) 68%, transparent 72%);
   }
   .arena-card--ielts {
     background: linear-gradient(145deg, #f3fcf7 0%, var(--color-card-mint) 100%);
+    border-color: var(--color-accent);
+    box-shadow:
+      0 7px 0 rgba(0, 105, 72, 0.22),
+      0 18px 34px -22px rgba(26, 28, 27, 0.3);
   }
   .arena-card--ielts::before {
     background: radial-gradient(circle, rgba(255, 255, 255, 0.9), rgba(133, 248, 196, 0.13) 68%, transparent 72%);
