@@ -263,9 +263,14 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   const text = input.transcript.trim();
   const words = wordsOf(text);
   const wordCount = words.length;
-  const minutes = Math.max(0.25, input.metrics.durationSec / 60);
+  const minutes = Math.max(0.1, input.metrics.durationSec / 60);
   const hasTranscript = wordCount >= 8;
-  const wpm = Math.round(input.metrics.wpm || wordCount / minutes || 0);
+  const transcriptWpm =
+    wordCount > 0 ? clamp(Math.round(wordCount / minutes), 0, 240) : 0;
+  const wpm =
+    hasTranscript && transcriptWpm > 0
+      ? transcriptWpm
+      : Math.round(input.metrics.wpm || 0);
   const numbers = (text.match(NUMBERS) ?? []).length;
   const fillerStats = countFillers(input.fillerTexts?.length ? input.fillerTexts : [text]);
   const transcriptFillers = fillerStats.total;
