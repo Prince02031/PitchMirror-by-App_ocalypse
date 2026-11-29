@@ -6,6 +6,7 @@ import { AiUnavailableError, discoverFreeModels } from "../ai/openrouter.js";
 import { generateInterviewPlan } from "../ai/interview.js";
 import { generateIeltsPlan } from "../ai/ielts.js";
 import { evaluateInterviewAnswers } from "../ai/evaluate.js";
+import { polishTranscript } from "../ai/polish.js";
 
 export const aiRouter = Router();
 
@@ -30,6 +31,12 @@ const EvaluateAnswerRequest = z.object({
 
 const EvaluateRequest = z.object({
   answers: z.array(EvaluateAnswerRequest).min(1).max(5),
+});
+
+const PolishRequest = z.object({
+  transcript: z.string().trim().min(20).max(6000),
+  mode: z.string().trim().min(2).max(30),
+  prompt: z.string().trim().max(500).default(""),
 });
 
 // In-memory rate limit; no chat or plan history is stored.
@@ -77,6 +84,7 @@ aiRouter.get("/status", async (_req, res) => {
   res.json({
     statusCode: "S1000",
     enabled: Boolean(config.openrouterApiKey),
+    evaluationEnabled: Boolean(config.openrouterEvalApiKey),
     models: config.openrouterApiKey ? config.openrouterModels : [],
     discovered,
     poolSize: new Set([...config.openrouterModels, ...discovered]).size,
@@ -144,10 +152,10 @@ aiRouter.post("/interview/plan", withUser, async (req, res) => {
 
 aiRouter.post("/interview/evaluate", withUser, async (req, res) => {
   const user = (req as AuthedRequest).user;
-  if (!config.openrouterApiKey) {
+  if (!config.openrouterEvalApiKey) {
     res.json({
       statusCode: "E1309",
-      statusDetail: "AI STAR evaluation is not configured (OPENROUTER_API_KEY unset).",
+      statusDetail: "AI STAR evaluation is not configured (OPENROUTER_EVAL_API_KEY unset).",
       fallback: true,
     });
     return;
@@ -185,6 +193,54 @@ aiRouter.post("/interview/evaluate", withUser, async (req, res) => {
     res.json({
       statusCode: "E1601",
       statusDetail: "AI STAR evaluation failed. Rule-based STAR is still shown.",
+      fallback: true,
+    });
+  }
+});
+
+aiRouter.post("/polish", withUser, async (req, res) => {
+  const user = (req as AuthedRequest).user;
+  if (!config.openrouterEvalApiKey) {
+    res.json({
+      statusCode: "E1309",
+      statusDetail: "AI rewrite is not configured (OPENROUTER_EVAL_API_KEY unset).",
+      fallback: true,
+    });
+    return;
+  }
+  const parsed = PolishRequest.safeParse(req.body);
+  if (!parsed.success) {
+    res.json({
+      statusCode: "E1312",
+      statusDetail: "Send a transcript of 20–6000 characters, a mode, and an optional prompt.",
+      fallback: true,
+    });
+    return;
+  }
+  if (!allow("evaluate", user.id, EVALUATE_LIMIT_PER_HOUR)) {
+    res.status(429).json({
+      statusCode: "E1318",
+      statusDetail: `Free AI evaluation limit reached (${EVALUATE_LIMIT_PER_HOUR} per hour).`,
+      fallback: true,
+    });
+    return;
+  }
+
+  try {
+    const result = await polishTranscript(parsed.data);
+    res.json({
+      statusCode: "S1000",
+      model: result.model,
+      polished: result.polished,
+    });
+  } catch (error) {
+    if (error instanceof AiUnavailableError) {
+      unavailable(res, error);
+      return;
+    }
+    res.json({
+      statusCode: "E1601",
+      statusDetail: "AI rewrite failed. The rule-based report is still available.",
       fallback: true,
     });
   }

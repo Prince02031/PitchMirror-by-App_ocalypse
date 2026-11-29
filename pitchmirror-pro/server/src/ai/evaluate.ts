@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { config } from "../config.js";
 import { generateStructured } from "./openrouter.js";
 
 const BeatSchema = z.object({
@@ -14,6 +15,7 @@ const AnswerSchema = z.object({
   action: BeatSchema,
   result: BeatSchema,
   rewrite: z.string().max(400).default(""),
+  polished: z.string().max(1600).default(""),
 });
 
 const EvaluationSchema = z.object({
@@ -47,8 +49,11 @@ Rules:
 - Ignore grammar, accent, pace and filler words. Judge content only.
 - If an answer has fewer than 15 words, mark every beat absent with score 0.
 - rewrite: one short improved skeleton only when a beat is missing, max 2 sentences. Otherwise "".
+- polished: rewrite the full answer as natural spoken English. Keep the same facts, names,
+  numbers and outcome. Invent nothing. Use first person, STAR order, no filler words and no
+  Bangla code-switching. Max 180 words. Return "" if the answer is too short or unintelligible.
 - Return JSON only, no markdown, no commentary:
-{"answers":[{"questionId":"...","situation":{"present":true,"score":7,"evidence":"..."},"task":{"present":true,"score":6,"evidence":"..."},"action":{"present":true,"score":7,"evidence":"..."},"result":{"present":false,"score":2,"evidence":""},"rewrite":"..."}]}`;
+{"answers":[{"questionId":"...","situation":{"present":true,"score":7,"evidence":"..."},"task":{"present":true,"score":6,"evidence":"..."},"action":{"present":true,"score":7,"evidence":"..."},"result":{"present":false,"score":2,"evidence":""},"rewrite":"...","polished":"..."}]}`;
 
 function stripPii(text: string): string {
   return text
@@ -59,6 +64,9 @@ function stripPii(text: string): string {
 export async function evaluateInterviewAnswers(
   answers: InterviewAnswerInput[],
 ): Promise<InterviewStarEvaluation> {
+  if (!config.openrouterEvalApiKey) {
+    throw new Error("OPENROUTER_EVAL_API_KEY is not configured.");
+  }
   const cleaned = answers.map((answer) => ({
     questionId: answer.questionId,
     question: stripPii(answer.question).slice(0, 500),
@@ -74,6 +82,7 @@ export async function evaluateInterviewAnswers(
     18000,
     4,
     { enabled: false },
+    config.openrouterEvalApiKey,
   );
 
   const wordsOf = (text: string) => (text.match(/[A-Za-z']+/g) ?? []).length;
@@ -91,6 +100,9 @@ export async function evaluateInterviewAnswers(
       task: beat(answer.task),
       action: beat(answer.action),
       result: beat(answer.result),
+      polished: tooShort
+        ? ""
+        : String(answer.polished ?? "").trim().slice(0, 1600),
     };
   });
 

@@ -85,7 +85,8 @@ async function callModel<T>(
   user: string,
   schema: z.ZodType<T>,
   maxTokens: number,
-  reasoning?: { effort?: "low" | "medium" | "high"; enabled?: boolean },
+  reasoning: { effort?: "low" | "medium" | "high"; enabled?: boolean } | undefined,
+  apiKey: string,
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
@@ -93,7 +94,7 @@ async function callModel<T>(
     const response = await fetch(`${config.openrouterBaseUrl}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${config.openrouterApiKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "HTTP-Referer": config.openrouterSiteUrl,
         "X-Title": config.openrouterAppName,
@@ -136,8 +137,9 @@ export async function generateStructured<T>(
   deadlineMs = 22000,
   modelLimit = 6,
   reasoning?: { effort?: "low" | "medium" | "high"; enabled?: boolean },
+  apiKey = config.openrouterApiKey,
 ): Promise<{ data: T; model: string }> {
-  if (!config.openrouterApiKey) throw new AiUnavailableError([{ model: "-", reason: "No API key" }]);
+  if (!apiKey) throw new AiUnavailableError([{ model: "-", reason: "No API key" }]);
   const attempts: { model: string; reason: string }[] = [];
   const deadline = Date.now() + deadlineMs;
   const discovered = await discoverFreeModels().catch((error: unknown) => {
@@ -160,7 +162,7 @@ export async function generateStructured<T>(
       throw new AiUnavailableError(attempts);
     }
     try {
-      const data = await callModel(model, system, user, schema, maxTokens, reasoning);
+      const data = await callModel(model, system, user, schema, maxTokens, reasoning, apiKey);
       console.log(`[ai] structured output via ${model}`);
       return { data, model };
     } catch (error) {

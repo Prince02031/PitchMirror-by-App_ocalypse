@@ -274,7 +274,14 @@ npm run build
 
 ## Optional AI question generation and STAR review
 
-AI question generation is available for Job Interview and IELTS. Per-answer STAR review is available for the Job Interview arena; the deterministic rule engine remains the fallback for both.
+AI question generation is available for Job Interview and IELTS. Per-answer STAR review is available for the Job Interview arena. A polished spoken rewrite is available for both arenas; the deterministic rule engine remains the fallback.
+
+Use two keys so question generation and evaluation do not share one free-model quota:
+
+```dotenv
+OPENROUTER_API_KEY=sk-or-...        # question generation
+OPENROUTER_EVAL_API_KEY=sk-or-...   # STAR evaluation + polished rewrite
+```
 
 1. Create an OpenRouter API key.
 2. Add it to `pitchmirror-pro/server/.env`:
@@ -287,7 +294,7 @@ AI question generation is available for Job Interview and IELTS. Per-answer STAR
 
 `OPENROUTER_MODELS` can optionally override the configured free-model IDs. The server combines configured IDs with OpenRouter’s live free text-model catalogue, then caps the candidate list. Model availability, latency, and free-tier quota are controlled by OpenRouter; generation and scoring are best-effort, not guaranteed. The predefined question set and rule-based STAR scores remain available when AI fails.
 
-Interview STAR review sends each answer transcript with its question when that answer ends, scores all four beats independently, and returns missing beats plus a short rewrite. It never merges answers before scoring.
+Interview STAR review sends each answer transcript with its question when that answer ends, scores all four beats independently, and returns missing beats plus a short rewrite. IELTS and any interview answer without a per-answer rewrite use `POST /api/ai/polish` to produce one full polished answer. It never merges answers before scoring.
 
 The API key must stay server-side. Never use a `VITE_`-prefixed variable for it.
 
@@ -329,6 +336,7 @@ AppLink returns the result in `statusCode`, not the HTTP status. `P1003` means t
 | SMS                     | `POST /api/sms/send`, `/api/sms/cheat-sheet`; `GET /api/sms/logs`                                                                                    |
 | AI questions            | `GET /api/ai/status`; `POST /api/ai/interview/plan`, `/api/ai/ielts/plan`                                                                            |
 | AI STAR evaluation      | `POST /api/ai/interview/evaluate`                                                                                                                     |
+| AI polished rewrite     | `POST /api/ai/polish`                                                                                                                                |
 | Cohorts                 | `GET /api/cohorts`; `POST /api/cohorts`, `/api/cohorts/:id/invite`; `GET /api/cohorts/:id/leaderboard`                                               |
 | Simulator               | `POST /api/simulator/charge`                                                                                                                         |
 | Webhook logs            | `GET /api/webhooks/logs`                                                                                                                             |
@@ -353,7 +361,8 @@ All secrets and endpoints belong in `pitchmirror-pro/server/.env`.
 | `APPLINK_CAAS_BALANCE_URL`                              | Optional balance endpoint; confirm provisioning first                                           |
 | `SIMULATOR_ENABLED`                                     | Defaults to `true`; set `false` to hide the simulator in every mode                              |
 | `DB_PATH`                                               | Optional SQLite database path; defaults to `server/data/pitchmirror.db` when run from `server/` |
-| `OPENROUTER_API_KEY`                                    | Optional key for AI question generation and per-answer STAR evaluation                         |
+| `OPENROUTER_API_KEY`                                    | Optional key for AI question generation                                                        |
+| `OPENROUTER_EVAL_API_KEY`                               | Separate free key for per-answer STAR evaluation and polished rewrites                          |
 | `OPENROUTER_MODELS`                                     | Optional comma-separated model IDs; otherwise the server’s configured defaults are used         |
 | `OPENROUTER_BASE_URL`                                   | Optional OpenRouter API base URL                                                                |
 | `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`            | Optional OpenRouter attribution headers                                                         |

@@ -118,6 +118,7 @@ export const api = {
             action: { present: boolean; score: number; evidence: string };
             result: { present: boolean; score: number; evidence: string };
             rewrite?: string;
+            polished?: string;
           }>;
         };
       }
@@ -126,6 +127,22 @@ export const api = {
       {
         method: "POST",
         body: JSON.stringify({ answers }),
+      },
+      { timeoutMs: 22000 },
+    );
+  },
+
+  polishTranscript(payload: { transcript: string; mode: string; prompt: string }) {
+    return call<
+      ApplinkResponse & {
+        polished?: string;
+        model?: string;
+      }
+    >(
+      "/api/ai/polish",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
       },
       { timeoutMs: 22000 },
     );
@@ -255,6 +272,7 @@ export const api = {
     return call<{
       statusCode: string;
       enabled: boolean;
+      evaluationEnabled: boolean;
       models: string[];
       scope: string;
     }>("/api/ai/status");
