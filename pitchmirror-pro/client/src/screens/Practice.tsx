@@ -469,7 +469,7 @@ export function PracticeScreen() {
               <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
                 {meta.short} · live prompt
               </p>
-              <p className="line-clamp-2 font-serif text-[15px] italic leading-snug text-ink">
+              <p className="line-clamp-2 font-sans text-[15px] italic leading-snug text-ink">
                 “{prompt}”
               </p>
             </div>

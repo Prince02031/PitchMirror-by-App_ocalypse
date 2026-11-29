@@ -574,7 +574,7 @@ export function ReportScreen() {
                 />
               </svg>
               <div className="absolute text-center">
-                <div className="metric text-4xl font-semibold text-ink">{analysis.readinessScore}</div>
+                <div className="font-serif text-[44px] font-extrabold leading-none text-ink">{analysis.readinessScore}</div>
                 <div className="metric text-[11px] text-soft">/ 100</div>
               </div>
             </div>

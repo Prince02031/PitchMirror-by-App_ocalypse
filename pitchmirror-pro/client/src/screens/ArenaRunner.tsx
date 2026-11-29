@@ -1151,7 +1151,7 @@ export function ArenaRunner({ arena }: Props) {
                 {phase === "prep" ? <Chip tone="good">think time</Chip> : null}
               </div>
               <h2 className="mt-3 font-serif text-2xl text-ink">{stage?.title}</h2>
-              <p className="mt-2 font-serif text-[19px] italic leading-snug text-ink">“{stage?.prompt}”</p>
+              <p className="mt-2 font-sans text-[19px] italic leading-snug text-ink">“{stage?.prompt}”</p>
               {stage?.detail ? <p className="mt-2 text-[12px] text-muted">{stage.detail}</p> : null}
               <div className="mt-4 grid grid-cols-4 gap-2">
                 {(["situation", "task", "action", "result"] as const).map((beat) => (
@@ -1255,7 +1255,7 @@ export function ArenaRunner({ arena }: Props) {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
                   {stage?.competency === "Cue card" ? "Cue card" : "Examiner asks"}
                 </p>
-                <p className="mt-1 font-serif text-[18px] italic leading-snug text-ink">“{stage?.prompt}”</p>
+                <p className="mt-1 font-sans text-[18px] italic leading-snug text-ink">“{stage?.prompt}”</p>
                 {stage?.detail ? <p className="mt-1 text-[11px] text-muted">{stage.detail}</p> : null}
               </div>
               {stage?.notes || (stage?.part === "Part 2" && phase === "response") ? (

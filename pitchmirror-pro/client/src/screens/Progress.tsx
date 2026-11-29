@@ -298,7 +298,7 @@ export function ProgressScreen() {
             <div className="rounded-lg bg-surface-2/70 p-3">
               <p className="text-[11px] text-muted">Best score</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-ink">{bestScore || "—"}</span>
+                <span className="font-serif text-[30px] font-extrabold leading-none text-ink">{bestScore || "-"}</span>
                 <span className="text-[11px] font-semibold text-muted">/ 100</span>
               </div>
               <p className="mt-0.5 text-[10px] text-soft">
@@ -313,7 +313,7 @@ export function ProgressScreen() {
             <div className="rounded-lg bg-surface-2/70 p-3">
               <p className="text-[11px] text-muted">Average pace</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-ink">{avgWpm || "—"}</span>
+                <span className="font-serif text-[30px] font-extrabold leading-none text-ink">{avgWpm || "-"}</span>
                 <span className="text-[11px] font-semibold text-accent">words/min</span>
               </div>
               <p className="mt-0.5 text-[10px] text-soft">{paceNote}</p>
@@ -323,7 +323,7 @@ export function ProgressScreen() {
               <p className="text-[11px] text-muted">Practice streak</p>
               <div className="mt-0.5 flex items-baseline gap-1">
                 <span
-                  className={`metric text-2xl font-semibold ${
+                  className={`font-serif text-[30px] font-extrabold leading-none ${
                     practice.current > 0 ? "text-accent" : "text-ink"
                   }`}
                 >
