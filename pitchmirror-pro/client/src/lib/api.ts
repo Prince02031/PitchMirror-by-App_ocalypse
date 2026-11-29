@@ -137,6 +137,14 @@ export const api = {
       ApplinkResponse & {
         polished?: string;
         model?: string;
+        assessment?: {
+          onTopic: boolean;
+          relevance: number;
+          coherence: number;
+          lexical: number;
+          grammar: number;
+          reason: string;
+        };
       }
     >(
       "/api/ai/polish",

@@ -51,7 +51,7 @@ The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**.
 | Job and Behavioral Interview | `/arena/interview` | Ownership, failure, and conflict; 15 seconds to prepare and 90 seconds to answer each                                  | Generates three behavioural questions from role or topic context       |
 | IELTS Speaking               | `/arena/ielts`     | Part 1: four 25-second questions; Part 2: 60-second preparation and 120-second talk; Part 3: three 45-second questions | Generates the same three-part structure; choose target band 6, 7, or 8 |
 
-Each arena has its own prompts, stages, timers, rubric, and report details. Scores are produced by a deterministic rule engine. When an OpenRouter key is configured, Job Interview answers are also sent for optional per-answer STAR evaluation; the rule score remains the fallback. IELTS band estimates are practice estimates, not official IELTS scores.
+Each arena has its own prompts, stages, timers, rubric, and report details. Base scores are produced by a deterministic rule engine. Job Interview answers are also sent for optional per-answer STAR evaluation when an evaluation key is configured. IELTS bands use deterministic validity checks plus optional AI relevance review; off-topic, repetitive or too-short answers are capped. IELTS band estimates are practice estimates, not official IELTS scores.
 
 ## User flow
 
@@ -400,7 +400,7 @@ No production deployment configuration is included. A live deployment needs:
 
 ## Limitations and production readiness
 
-- IELTS bands and all readiness/rubric scores are deterministic practice estimates, not official or externally validated scores.
+- IELTS bands and all readiness/rubric scores are practice estimates, not official or externally validated scores. Off-topic, repetitive, or too-short IELTS answers are capped.
 - Web Speech API support varies by browser. Chrome or Edge is recommended; unsupported browsers still allow timed practice but have no transcript-based scoring.
 - Gaze and posture estimates require camera permission. Microphone-only mode cannot provide those measurements or a local video replay.
 - AI generation depends on free OpenRouter model availability and quota. The fallback chain cannot guarantee a response.

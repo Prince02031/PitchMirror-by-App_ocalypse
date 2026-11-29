@@ -35,7 +35,7 @@ import {
 } from "../lib/arenas";
 import { clamp, cn, fmtClock, uid } from "../lib/format";
 import { pickFillerText, findFillers, banglaLabel } from "../lib/fillers";
-import { analyseWithRules, applyInterviewStar, aiStarToEvaluation, ruleStarEvaluation, starSnapshot, type AiStarAnswer, type StageCapture } from "../lib/rules";
+import { analyseWithRules, applyInterviewStar, applyIeltsReview, aiStarToEvaluation, ruleStarEvaluation, starSnapshot, type AiStarAnswer, type StageCapture } from "../lib/rules";
 import { api } from "../lib/api";
 import { createRecorder, saveVideo, type RecorderHandle } from "../lib/recorder";
 import { startSpeech, browserSpeechSupported, type SpeechHandle } from "../lib/speech";
@@ -623,6 +623,9 @@ export function ArenaRunner({ arena }: Props) {
           sayThisInstead: polished.polished.trim(),
         };
       }
+      if (polished?.statusCode === "S1000" && polished.assessment && arena === "ielts") {
+        enrichedAnalysis = applyIeltsReview(enrichedAnalysis, polished.assessment);
+      }
     }
 
     const report: SessionReport = {
@@ -1041,37 +1044,49 @@ export function ArenaRunner({ arena }: Props) {
                 <Chip tone="good">
                   <Camera size={13} /> Camera ready
                 </Chip>
+              ) : cameraState === "audio" ? (
+                <Chip tone="primary">
+                  <Mic size={13} /> Microphone only · gaze and posture off
+                </Chip>
               ) : (
-                <>
-                  <button
-                    onClick={() => void enableCamera()}
-                    className="btn-outline px-4 py-2 text-[13px]"
-                    disabled={cameraState === "starting"}
-                  >
-                    {cameraState === "starting" ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : cameraState === "denied" ? (
-                      <CameraOff size={15} />
-                    ) : (
-                      <Camera size={15} />
-                    )}
-                    {cameraState === "denied" ? "Retry camera" : "Enable camera & mic"}
-                  </button>
-                  <button
-                    onClick={() => void enableMicOnly()}
-                    className="btn-ghost px-4 py-2 text-[13px]"
-                    disabled={cameraState === "starting"}
-                  >
-                    <Mic size={15} /> Use microphone only
-                  </button>
-                  {cameraState === "audio" ? <Chip tone="good">Microphone only</Chip> : null}
-                </>
+                <button
+                  onClick={() => void enableCamera()}
+                  className="btn-outline px-4 py-2 text-[13px]"
+                  disabled={cameraState === "starting"}
+                >
+                  {cameraState === "starting" ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : cameraState === "denied" ? (
+                    <CameraOff size={15} />
+                  ) : (
+                    <Camera size={15} />
+                  )}
+                  {cameraState === "denied" ? "Retry camera" : "Enable camera & mic"}
+                </button>
               )}
             </div>
-            <button onClick={startSession} className="btn-primary px-6 py-3 text-sm">
+            <button
+              onClick={startSession}
+              className="btn-primary px-6 py-3 text-sm"
+              disabled={cameraState === "off" || cameraState === "starting" || cameraState === "denied"}
+            >
               <Play size={16} /> Start {definition.short}
             </button>
           </div>
+          {cameraState === "denied" ? (
+            <div className="mt-3 rounded-xl border border-line/40 bg-surface-2/70 p-3">
+              <p className="text-[12px] font-semibold text-ink">Camera blocked or unavailable?</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+                You can continue with microphone only. Gaze, posture and gesture will not be scored.
+              </p>
+              <button
+                onClick={() => void enableMicOnly()}
+                className="btn-ghost mt-2 px-3 py-1.5 text-[12px]"
+              >
+                <Mic size={14} /> Continue with microphone only
+              </button>
+            </div>
+          ) : null}
           {error ? (
             <div className="mt-3 rounded-xl bg-danger-soft/50 px-3 py-2 text-[12px] leading-relaxed text-danger">
               <strong>Media error:</strong> {error}

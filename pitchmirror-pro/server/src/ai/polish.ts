@@ -2,8 +2,18 @@ import { z } from "zod";
 import { config } from "../config.js";
 import { generateStructured } from "./openrouter.js";
 
+const AssessmentSchema = z.object({
+  onTopic: z.boolean(),
+  relevance: z.number().min(0).max(9),
+  coherence: z.number().min(0).max(9),
+  lexical: z.number().min(0).max(9),
+  grammar: z.number().min(0).max(9),
+  reason: z.string().max(300).default(""),
+});
+
 const PolishSchema = z.object({
   polished: z.string().max(2000).default(""),
+  assessment: AssessmentSchema.optional(),
 });
 
 const SYSTEM_PROMPT = `You rewrite a spoken interview answer into clear, natural spoken English.
@@ -16,7 +26,10 @@ Rules:
 - Keep the answer in a logical order. For behavioural answers use STAR order when present.
 - Return "" only when the transcript has no intelligible words or is under 8 words.
 - If the transcript is off-topic or incomplete, clean what was actually said. Do not invent an answer.
-- Return JSON only, no markdown: {"polished":"..."}`;
+- When Mode is ielts, also assess the content: relevance to the question, coherence, lexical range
+  and grammatical range, each 0-9. Set onTopic=false when the answer does not address the question.
+  Do not reward fluent nonsense. Pronunciation cannot be judged from text.
+- Return JSON only, no markdown: {"polished":"...","assessment":{"onTopic":true,"relevance":6,"coherence":6,"lexical":6,"grammar":6,"reason":"..."}}`;
 
 function stripPii(text: string): string {
   return text
@@ -28,7 +41,18 @@ export async function polishTranscript(input: {
   transcript: string;
   mode: string;
   prompt: string;
-}): Promise<{ polished: string; model: string }> {
+}): Promise<{
+  polished: string;
+  model: string;
+  assessment?: {
+    onTopic: boolean;
+    relevance: number;
+    coherence: number;
+    lexical: number;
+    grammar: number;
+    reason: string;
+  };
+}> {
   if (!config.openrouterEvalApiKey) {
     throw new Error("OPENROUTER_EVAL_API_KEY is not configured.");
   }
@@ -45,11 +69,22 @@ export async function polishTranscript(input: {
     config.openrouterEvalApiKey,
   );
   const polished = data.polished.trim().slice(0, 2000);
-  if (polished.length < 20) return { polished: "", model };
+  const clampBand = (value: number) => Math.max(0, Math.min(9, Math.round(value * 2) / 2));
+  const assessment = data.assessment
+    ? {
+        onTopic: data.assessment.onTopic,
+        relevance: clampBand(data.assessment.relevance),
+        coherence: clampBand(data.assessment.coherence),
+        lexical: clampBand(data.assessment.lexical),
+        grammar: clampBand(data.assessment.grammar),
+        reason: data.assessment.reason.trim().slice(0, 300),
+      }
+    : undefined;
+  if (polished.length < 20) return { polished: "", model, assessment };
   const numbers = (value: string) =>
     new Set((value.match(/\b\d+(?:[.,]\d+)?%?\b/g) ?? []).map((item) => item.replace(/%$/, "")));
   const sourceNumbers = numbers(transcript);
   const inventedNumber = [...numbers(polished)].some((item) => !sourceNumbers.has(item));
-  if (inventedNumber) return { polished: "", model };
-  return { polished, model };
+  if (inventedNumber) return { polished: "", model, assessment };
+  return { polished, model, assessment };
 }
