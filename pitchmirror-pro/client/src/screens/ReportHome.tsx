@@ -10,7 +10,7 @@ export function ReportHomeScreen() {
           onClick={() => navigate("/report/all")}
           className="btn-primary px-6 py-3 text-sm"
         >
-          Reports <ArrowRight size={15} />
+          My Reports <ArrowRight size={15} />
         </button>
       </Card>
     </div>

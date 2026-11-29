@@ -35,6 +35,20 @@ function toLocalInput(ts: number): string {
   return date.toISOString().slice(0, 16);
 }
 
+const DAY_MS = 86400000;
+
+function localDayNumber(ts: number): number {
+  const date = new Date(ts);
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
+}
+
+function dayLabel(day: number): string {
+  return new Date(day * DAY_MS).toLocaleDateString(undefined, {
+    weekday: "narrow",
+    timeZone: "UTC",
+  });
+}
+
 export function ProgressScreen() {
   const reports = useStore((s) => s.reports);
   const upsertReports = useStore((s) => s.upsertReports);
@@ -113,16 +127,54 @@ export function ProgressScreen() {
     () => reports.slice().sort((a, b) => a.createdAt - b.createdAt),
     [reports],
   );
-  const first = sorted[0];
   const last = sorted[sorted.length - 1];
-  const velocity = last && first ? last.analysis.readinessScore - first.analysis.readinessScore : 0;
-  const avgWpm = sorted.length
-    ? Math.round(sorted.reduce((sum, r) => sum + r.metrics.wpm, 0) / sorted.length)
+  const pacedRuns = sorted.filter((report) => report.metrics.wpm > 0);
+  const avgWpm = pacedRuns.length
+    ? Math.round(pacedRuns.reduce((sum, report) => sum + report.metrics.wpm, 0) / pacedRuns.length)
     : 0;
-  const fillerDrop =
-    first && last && first.metrics.fillers > 0
-      ? Math.round((1 - last.metrics.fillers / first.metrics.fillers) * 100)
-      : 0;
+  const bestScore = sorted.reduce(
+    (best, report) => Math.max(best, report.analysis.readinessScore),
+    0,
+  );
+  const latestScore = last?.analysis.readinessScore ?? 0;
+  const bestGap = Math.max(0, bestScore - latestScore);
+  const paceNote =
+    avgWpm === 0
+      ? "No speech captured yet"
+      : avgWpm < 135
+        ? "Below target · aim for 135–155"
+        : avgWpm <= 155
+          ? "On target · clear pace"
+          : avgWpm <= 168
+            ? "Slightly fast · aim for 135–155"
+            : "Too fast · slow down a little";
+
+  const practice = useMemo(() => {
+    const days = new Set(reports.map((report) => localDayNumber(report.createdAt)));
+    const today = localDayNumber(Date.now());
+    let cursor = days.has(today) ? today : days.has(today - 1) ? today - 1 : null;
+    let current = 0;
+    while (cursor !== null && days.has(cursor)) {
+      current += 1;
+      cursor -= 1;
+    }
+
+    let best = 0;
+    let run = 0;
+    let previous: number | null = null;
+    for (const day of [...days].sort((a, b) => a - b)) {
+      run = previous !== null && day === previous + 1 ? run + 1 : 1;
+      best = Math.max(best, run);
+      previous = day;
+    }
+
+    const week = Array.from({ length: 7 }, (_, index) => {
+      const day = today - 6 + index;
+      return { day, label: dayLabel(day), active: days.has(day), today: day === today };
+    });
+
+    return { current, best, practicedToday: days.has(today), week, hasRuns: days.size > 0 };
+  }, [now, reports]);
 
   const remaining = Math.max(0, targetAt - now);
   const days = Math.floor(remaining / 86400000);
@@ -231,7 +283,7 @@ export function ProgressScreen() {
   return (
     <div className="space-y-5">
       <SectionHead
-        title="My oral evolution & readiness velocity"
+        title="Progress over time"
       />
 
       <div className="grid gap-4 lg:grid-cols-12">
@@ -239,34 +291,74 @@ export function ProgressScreen() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="eyebrow">Readiness trajectory</p>
-              <h2 className="mt-1 font-serif text-2xl text-ink">Multi-session score progression</h2>
             </div>
           </div>
 
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-lg bg-surface-2/70 p-3">
-              <p className="text-[11px] text-muted">Overall velocity</p>
+              <p className="text-[11px] text-muted">Best score</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-primary">
-                  {velocity >= 0 ? `+${velocity}` : velocity}
-                </span>
-                <span className="text-[11px] font-semibold text-primary">pts</span>
+                <span className="metric text-2xl font-semibold text-ink">{bestScore || "—"}</span>
+                <span className="text-[11px] font-semibold text-muted">/ 100</span>
               </div>
+              <p className="mt-0.5 text-[10px] text-soft">
+                {bestScore === 0
+                  ? "No runs yet"
+                  : latestScore === bestScore
+                    ? "Latest run is your best"
+                    : `${bestGap} point${bestGap === 1 ? "" : "s"} above latest`}
+              </p>
             </div>
+
             <div className="rounded-lg bg-surface-2/70 p-3">
               <p className="text-[11px] text-muted">Average pace</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-ink">{avgWpm}</span>
-                <span className="text-[11px] font-semibold text-accent">WPM</span>
+                <span className="metric text-2xl font-semibold text-ink">{avgWpm || "—"}</span>
+                <span className="text-[11px] font-semibold text-accent">words/min</span>
               </div>
+              <p className="mt-0.5 text-[10px] text-soft">{paceNote}</p>
             </div>
+
             <div className="rounded-lg bg-surface-2/70 p-3">
-              <p className="text-[11px] text-muted">Filler reduction</p>
+              <p className="text-[11px] text-muted">Practice streak</p>
               <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="metric text-2xl font-semibold text-accent">
-                  {fillerDrop >= 0 ? `−${fillerDrop}%` : `+${Math.abs(fillerDrop)}%`}
+                <span
+                  className={`metric text-2xl font-semibold ${
+                    practice.current > 0 ? "text-accent" : "text-ink"
+                  }`}
+                >
+                  {practice.hasRuns ? practice.current : "—"}
                 </span>
-                <span className="text-[11px] text-muted">vs first run</span>
+                <span className="text-[11px] font-semibold text-muted">
+                  {practice.hasRuns ? (practice.current === 1 ? "day" : "days") : ""}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[10px] text-soft">
+                {!practice.hasRuns
+                  ? "No practice yet"
+                  : practice.current === 0
+                    ? "Start a new streak today"
+                    : practice.practicedToday
+                      ? practice.best > practice.current
+                        ? `Best: ${practice.best} days`
+                        : "Your best streak"
+                      : "Practice today to keep it"}
+              </p>
+              <div className="mt-2 flex items-center justify-between gap-1">
+                {practice.week.map((day) => (
+                  <div key={day.day} className="flex flex-col items-center gap-1">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        day.active
+                          ? "bg-accent"
+                          : day.today
+                            ? "bg-surface-4 ring-2 ring-accent/20"
+                            : "bg-surface-4"
+                      }`}
+                    />
+                    <span className="text-[8px] font-bold uppercase text-soft">{day.label}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -278,10 +370,7 @@ export function ProgressScreen() {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                  legend: {
-                    position: "bottom",
-                    labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 10 } },
-                  },
+                  legend: { display: false },
                   tooltip: { intersect: false, mode: "index" },
                 },
                 scales: {

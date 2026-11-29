@@ -553,8 +553,11 @@ export function ArenaRunner({ arena }: Props) {
         ...banglishTextsRef.current,
       ],
     });
-    if (analysis.transcriptSource === "browser" && typeof analysis.fillerCount === "number") {
-      metrics.fillers = analysis.fillerCount;
+    if (analysis.transcriptSource === "browser") {
+      metrics.wpm = analysis.wpm;
+      if (typeof analysis.fillerCount === "number") {
+        metrics.fillers = analysis.fillerCount;
+      }
     }
 
     let enrichedAnalysis = analysis;
