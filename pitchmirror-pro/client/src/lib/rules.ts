@@ -2,6 +2,8 @@ import { ARENAS, type ArenaDefinition, type ArenaId } from "./arenas";
 import { countFillers } from "./fillers";
 import { clamp } from "./format";
 import type {
+  AnswerQuality,
+  IeltsReview,
   Mode,
   ReportAnalysis,
   RubricScore,
@@ -86,15 +88,18 @@ function paceScore(wpm: number, ideal = 152): number {
 }
 
 function deliveryScore(metrics: VisionMetrics): number {
-  const eye = metrics.visionAvailable === false ? 70 : metrics.eyeContact;
-  const posture = metrics.visionAvailable === false ? 80 : metrics.posture;
   const pace = paceScore(metrics.wpm);
   const fillers = clamp(100 - metrics.fillers * 11, 20, 100);
+  if (metrics.visionAvailable === false) {
+    return Math.round(pace * 0.6 + fillers * 0.4);
+  }
+  const eye = metrics.eyeContact;
+  const posture = metrics.posture;
   return Math.round(eye * 0.3 + posture * 0.15 + pace * 0.3 + fillers * 0.25);
 }
 
 function bandFrom(score: number): number {
-  return clamp(Math.round((4 + (score / 100) * 5) * 2) / 2, 4, 9);
+  return clamp(Math.round((4 + (score / 100) * 5) * 2) / 2, 3, 9);
 }
 
 function starPresence(text: string): Record<keyof typeof STAR_TERMS, boolean> {
@@ -266,6 +271,43 @@ export function applyInterviewStar(
   };
 }
 
+export function applyIeltsReview(analysis: ReportAnalysis, review: IeltsReview): ReportAnalysis {
+  const existing = analysis.ieltsBand;
+  if (!existing) return { ...analysis, ieltsReview: review };
+  const roundHalf = (value: number) => Math.round(value * 2) / 2;
+  const reviewClearsHeuristic =
+    review.onTopic && review.relevance >= 3;
+  const qualityCap =
+    analysis.answerQuality && !analysis.answerQuality.valid && !reviewClearsHeuristic ? 4.0 : 9;
+  const offTopic = !review.onTopic || review.relevance < 3;
+  const cap = offTopic ? Math.min(qualityCap, 4.0) : qualityCap;
+  const fluencyCoherence = Math.min(existing.fluencyCoherence, review.coherence, cap);
+  const lexicalResource = Math.min(existing.lexicalResource, review.lexical, cap);
+  const grammarAccuracy = Math.min(existing.grammarAccuracy, review.grammar, cap);
+  const deliveryPronunciation = Math.min(existing.deliveryPronunciation, cap);
+  const overall = clamp(
+    roundHalf(
+      (fluencyCoherence + lexicalResource + grammarAccuracy + deliveryPronunciation) / 4,
+    ),
+    3,
+    cap,
+  );
+  return {
+    ...analysis,
+    ieltsBand: {
+      overall,
+      fluencyCoherence,
+      lexicalResource,
+      grammarAccuracy,
+      deliveryPronunciation,
+    },
+    ieltsReview: review,
+    headlineStat: offTopic
+      ? `Insufficient answer — did not address the question · Band ${overall.toFixed(1)}.`
+      : `Estimated Band ${overall.toFixed(1)} · ${analysis.wpm} WPM.`,
+  };
+}
+
 export function analyseWithRules(input: RuleInput): ReportAnalysis {  const arena = ARENAS[input.arena];
   const text = input.transcript.trim();
   const words = wordsOf(text);
@@ -317,6 +359,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   };
 
   const scores: RubricScore[] = [];
+  let answerQuality: AnswerQuality | undefined;
 
   if (input.arena === "interview") {
     const ownership = 30 + (iCount / Math.max(1, iCount + weCount)) * 45 + countPhrase(text, "i decided") * 4 + countPhrase(text, "i led") * 4;
@@ -335,11 +378,45 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   }
 
   if (input.arena === "ielts") {
+    const tokenCounts = new Map<string, number>();
+    for (const word of words) tokenCounts.set(word, (tokenCounts.get(word) ?? 0) + 1);
+    const topTokenShare = wordCount > 0 ? Math.max(0, ...tokenCounts.values()) / wordCount : 0;
+    const stopwords = new Set([
+      "the","a","an","to","of","and","or","but","is","are","was","were","i","you","it","that",
+      "this","what","how","about","for","in","on","with","my","your","me","we","they","he","she",
+      "do","does","did","be","been","have","has","had","at","as","so","if","not","no","yes","describe",
+    ]);
+    const contentWords = (value: string) =>
+      wordsOf(value).filter((word) => word.length > 2 && !stopwords.has(word));
+    const promptContent = [...new Set(contentWords(input.prompt))];
+    const spoken = new Set(words);
+    const promptOverlap = promptContent.filter((word) =>
+      spoken.has(word) || spoken.has(`${word}s`) || spoken.has(word.replace(/s$/, "")),
+    ).length;
+    const noQuestionLink =
+      promptContent.length >= 3 && promptOverlap === 0 && wordCount < 40;
+    const reasons: string[] = [];
+    if (!hasTranscript) reasons.push("No transcript captured");
+    else {
+      if (wordCount < 20) reasons.push("Fewer than 20 spoken words");
+      if (ttr < 0.3) reasons.push("Very little vocabulary variation");
+      if (topTokenShare > 0.3) reasons.push("One word repeated too often");
+      if (fillerRate > 15) reasons.push("Filler rate above 15%");
+      if (noQuestionLink) reasons.push("No clear link to the question");
+    }
+    answerQuality = {
+      valid: reasons.length === 0,
+      reasons,
+      wordCount,
+      fillerRate: Math.round(fillerRate),
+      uniqueRatio: Math.round(ttr * 100) / 100,
+    };
+
     const pausePenalty = input.metrics.pauses.reduce((total, pause) => total + (pause.len >= 1.2 ? 6 : 0), 0);
-    const fluency = 62 - pausePenalty + Math.min(discourse, 6) * 3 + (wpm >= 120 && wpm <= 175 ? 8 : 0) - Math.min(fillerRate, 8) * 2;
-    const lexical = 40 + ttr * 55 + Math.min(rare, 10) * 1.6;
-    const grammar = 40 + Math.min(discourse, 8) * 4 + Math.min(unique, 120) * 0.12 + (wpm > 100 ? 5 : 0);
-    const pronunciation = 58 + input.metrics.speechRatio * 25 - Math.min(pausePenalty, 20) + (wpm >= 110 ? 6 : 0);
+    const fluency = 40 - pausePenalty + Math.min(discourse, 6) * 3 + (wpm >= 120 && wpm <= 175 ? 8 : 0) - Math.min(fillerRate, 8) * 2;
+    const lexical = 18 + ttr * 65 + Math.min(rare, 10) * 1.2;
+    const grammar = 18 + Math.min(discourse, 8) * 4 + Math.min(unique, 120) * 0.12 + (wpm > 100 ? 5 : 0);
+    const pronunciation = 30 + input.metrics.speechRatio * 28 - Math.min(pausePenalty, 20) + (wpm >= 110 ? 6 : 0);
     scores.push(
       rubricScore(arena, "fc", fluency, `${input.metrics.pauses.length} pauses ≥1.2s, ${wpm} WPM, ${discourse} discourse markers`),
       rubricScore(arena, "lr", lexical, `${Math.round(ttr * 100)}% type-token ratio, ${rare} less common words`),
@@ -401,7 +478,35 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   const headline =
     input.arena === "interview"
       ? `${completeAnswers}/${totalAnswers} answers complete STAR · ${wpm} WPM.`
-      : `Estimated Band ${bandFrom(readiness).toFixed(1)} · ${wpm} WPM · ${input.metrics.pauses.length} pauses.`;
+      : !hasTranscript
+        ? "No transcript captured — band not estimated."
+        : answerQuality && !answerQuality.valid
+          ? `Insufficient answer — band capped at 4.0 · ${wpm} WPM.`
+          : `Estimated Band ${bandFrom(readiness).toFixed(1)} · ${wpm} WPM · ${input.metrics.pauses.length} pauses.`;
+
+  const bandCap = answerQuality && !answerQuality.valid ? 4.0 : undefined;
+  const ieltsBand =
+    input.arena === "ielts" && hasTranscript
+      ? {
+          overall: Math.min(bandFrom(readiness), bandCap ?? 9),
+          fluencyCoherence: Math.min(
+            bandFrom(scores.find((s) => s.id === "fc")?.score ?? readiness),
+            bandCap ?? 9,
+          ),
+          lexicalResource: Math.min(
+            bandFrom(scores.find((s) => s.id === "lr")?.score ?? readiness),
+            bandCap ?? 9,
+          ),
+          grammarAccuracy: Math.min(
+            bandFrom(scores.find((s) => s.id === "gra")?.score ?? readiness),
+            bandCap ?? 9,
+          ),
+          deliveryPronunciation: Math.min(
+            bandFrom(scores.find((s) => s.id === "p")?.score ?? readiness),
+            bandCap ?? 9,
+          ),
+        }
+      : undefined;
 
   return {
     readinessScore: clamp(readiness, 0, 100),
@@ -418,16 +523,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
           action: Math.max(1, Math.min(9, Math.round(readiness / 10))),
           result: Math.max(1, Math.min(9, Math.round(readiness / 13))),
         },
-    ieltsBand:
-      input.arena === "ielts"
-        ? {
-            overall: bandFrom(readiness),
-            fluencyCoherence: bandFrom(scores.find((s) => s.id === "fc")?.score ?? readiness),
-            lexicalResource: bandFrom(scores.find((s) => s.id === "lr")?.score ?? readiness),
-            grammarAccuracy: bandFrom(scores.find((s) => s.id === "gra")?.score ?? readiness),
-            deliveryPronunciation: bandFrom(scores.find((s) => s.id === "p")?.score ?? readiness),
-          }
-        : undefined,
+    ieltsBand,
     timelinePins: input.pins.slice().sort((a, b) => a.sec - b.sec),
     sayThisInstead: "",
     topFixes: fixes.slice(0, 4),
@@ -445,5 +541,6 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
       terms: fillerStats.terms,
     },
     starEvaluatedBy: input.arena === "interview" ? "rules" : undefined,
+    answerQuality,
   };
 }

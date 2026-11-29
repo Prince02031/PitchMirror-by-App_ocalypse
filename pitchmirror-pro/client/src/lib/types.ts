@@ -91,6 +91,23 @@ export interface StageResult {
   star?: StarEvaluation;
 }
 
+export interface IeltsReview {
+  onTopic: boolean;
+  relevance: number;
+  coherence: number;
+  lexical: number;
+  grammar: number;
+  reason: string;
+}
+
+export interface AnswerQuality {
+  valid: boolean;
+  reasons: string[];
+  wordCount: number;
+  fillerRate: number;
+  uniqueRatio: number;
+}
+
 export interface ReportAnalysis {
   readinessScore: number;
   headlineStat: string;
@@ -111,6 +128,8 @@ export interface ReportAnalysis {
   fillerCount?: number;
   fillerBreakdown?: FillerBreakdown;
   starEvaluatedBy?: "ai" | "rules";
+  answerQuality?: AnswerQuality;
+  ieltsReview?: IeltsReview;
 }
 
 export interface SessionReport {

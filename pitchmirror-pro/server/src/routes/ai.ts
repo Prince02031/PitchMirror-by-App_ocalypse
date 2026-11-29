@@ -232,6 +232,7 @@ aiRouter.post("/polish", withUser, async (req, res) => {
       statusCode: "S1000",
       model: result.model,
       polished: result.polished,
+      assessment: result.assessment,
     });
   } catch (error) {
     if (error instanceof AiUnavailableError) {

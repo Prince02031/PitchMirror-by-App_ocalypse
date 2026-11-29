@@ -516,7 +516,9 @@ export function ReportScreen() {
 
   const dial = 2 * Math.PI * 50;
   const subScores = [
-    { label: "Gaze poise", value: metrics.eyeContact },
+    ...(metrics.visionAvailable !== false
+      ? [{ label: "Gaze poise", value: metrics.eyeContact }]
+      : []),
     { label: "Pacing & clarity", value: clamp(Math.round(100 - Math.abs(metrics.wpm - 152)), 20, 100) },
     { label: "Content depth", value: clamp(Math.round((analysis.starScore.action + analysis.starScore.result) * 6), 30, 100) },
     { label: "Filler control", value: clamp(Math.round(100 - metrics.fillers * 11), 15, 100) },
@@ -589,7 +591,7 @@ export function ReportScreen() {
           <div className="rounded-xl bg-surface-2/60 p-3 text-[13px] leading-relaxed text-ink">
             <span className="font-semibold text-accent">Diagnostic note:</span> {analysis.headlineStat}.
             {metrics.visionAvailable === false
-              ? " The camera was off, so gaze and posture are estimates for this run."
+              ? " Camera was off. Gaze and posture were not scored."
               : ` Eye contact averaged ${metrics.eyeContact}% and posture ${metrics.posture}%, measured entirely on-device.`}
           </div>
         </Card>
@@ -1116,6 +1118,22 @@ export function ReportScreen() {
                   <p className="text-[10px] uppercase tracking-wider text-soft">estimated, not official</p>
                 </div>
               </div>
+              {analysis.answerQuality && !analysis.answerQuality.valid ? (
+                <div className="mt-3 rounded-lg bg-danger-soft/40 p-2.5 text-[11px] font-semibold leading-relaxed text-danger">
+                  Insufficient answer — band capped at 4.0. {analysis.answerQuality.reasons.join("; ")}.
+                </div>
+              ) : analysis.ieltsReview && (!analysis.ieltsReview.onTopic || analysis.ieltsReview.relevance < 3) ? (
+                <div className="mt-3 rounded-lg bg-danger-soft/40 p-2.5 text-[11px] font-semibold leading-relaxed text-danger">
+                  Did not address the question — band capped. Content relevance{" "}
+                  {analysis.ieltsReview.relevance}/9.
+                  {analysis.ieltsReview.reason ? ` ${analysis.ieltsReview.reason}` : ""}
+                </div>
+              ) : analysis.ieltsReview ? (
+                <p className="mt-3 rounded-lg bg-surface-2/70 p-2.5 text-[11px] leading-relaxed text-muted">
+                  <span className="font-semibold text-ink">Content relevance {analysis.ieltsReview.relevance}/9.</span>{" "}
+                  {analysis.ieltsReview.reason}
+                </p>
+              ) : null}
               <div className="mt-3 space-y-2.5">
                 {[
                   ["Fluency & coherence", analysis.ieltsBand.fluencyCoherence],
