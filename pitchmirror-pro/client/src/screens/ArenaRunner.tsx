@@ -68,12 +68,14 @@ const SETUP_COPY = {
   interview: {
     eyebrow: "Job interview setup",
     predefinedCta: "Use predefined questions",
-    aiBody: "Describe the role, get 3 custom questions.",
+    predefinedBody: "Fixed three-question interview.",
+    aiBody: "Describe the role, get custom questions.",
   },
   ielts: {
     eyebrow: "IELTS speaking setup",
     predefinedCta: "Use predefined test",
-    aiBody: "Describe topics, get a full 3-part test.",
+    predefinedBody: "Fixed three-part speaking test.",
+    aiBody: "Describe topics, get a custom test.",
   },
 } as const;
 
@@ -805,43 +807,60 @@ export function ArenaRunner({ arena }: Props) {
           </div>
         </div>
 
-        <div className="rounded-3xl bg-gradient-to-br from-white via-white to-surface-2 p-6 shadow-sm md:p-8">
+        <div className="pt-1">
           <p className="eyebrow">{setup.eyebrow}</p>
-          <h1 className="mt-1 font-serif text-[34px] leading-tight text-ink md:text-[44px]">
+          <h1 className="mt-1 font-sans text-[30px] font-black leading-tight tracking-tight text-ink md:text-[38px]">
             Choose your question source
           </h1>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
+          <div className="mt-6 grid gap-5 md:grid-cols-2">
             <button
               onClick={() => setEntry("predefined")}
-              className="group flex h-full flex-col rounded-2xl bg-white p-5 text-left shadow-sm ring-1 ring-line/30 transition hover:-translate-y-0.5 hover:shadow-md"
+              className="source-card group"
             >
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-surface-3 text-ink">
-                <ListChecks size={22} />
-              </span>
-              <h2 className="mt-4 font-serif text-2xl text-ink">Predefined set</h2>
-              <span className="mt-auto flex items-center gap-1 border-t border-line/30 pt-3 text-[13px] font-semibold text-primary">
-                {setup.predefinedCta} <ArrowRight size={15} />
-              </span>
+              <div className="source-card__top">
+                <span className="source-card__icon">
+                  <ListChecks size={26} />
+                </span>
+                <span className="source-card__tag">PATH 01</span>
+              </div>
+              <h2 className="source-card__title">Predefined set</h2>
+              <p className="source-card__body">{setup.predefinedBody}</p>
+              <div className="source-card__spacer" />
+              <div className="source-card__foot">
+                <span className="source-card__action">
+                  {setup.predefinedCta}
+                  <span className="source-card__arrow">
+                    <ArrowRight size={14} />
+                  </span>
+                </span>
+              </div>
             </button>
 
             <button
               onClick={() => setEntry("ai")}
               disabled={aiEnabled === false}
-              className="group flex h-full flex-col rounded-2xl bg-white p-5 text-left shadow-sm ring-1 ring-primary/25 transition hover:-translate-y-0.5 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+              className="source-card group"
             >
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary-soft text-primary">
-                <Sparkles size={22} />
-              </span>
-              <h2 className="mt-4 font-serif text-2xl text-ink">AI-generated set</h2>
-              <p className="mt-1 flex-1 text-sm leading-relaxed text-muted">{setup.aiBody}</p>
-              <span className="mt-4 flex items-center justify-between gap-2 border-t border-line/30 pt-3">
-                <span className="flex items-center gap-1 text-[13px] font-semibold text-primary">
-                  Generate with free AI <ArrowRight size={15} />
+              <div className="source-card__top">
+                <span className="source-card__icon source-card__icon--ai">
+                  <Sparkles size={26} />
+                </span>
+                <span className="source-card__tag">PATH 02</span>
+              </div>
+              <h2 className="source-card__title">AI-generated set</h2>
+              <p className="source-card__body">{setup.aiBody}</p>
+              <div className="source-card__spacer" />
+              <div className="source-card__foot">
+                <span className="source-card__action">
+                  Generate with free AI
+                  <span className="source-card__arrow">
+                    <ArrowRight size={14} />
+                  </span>
                 </span>
                 <span
                   className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                    "source-card__status",
                     aiEnabled === true
                       ? "bg-accent-soft text-accent"
                       : aiEnabled === false
@@ -849,13 +868,14 @@ export function ArenaRunner({ arena }: Props) {
                         : "bg-surface-3 text-muted",
                   )}
                 >
+                  <span className="source-card__dot" />
                   {aiEnabled === true
                     ? "models ready"
                     : aiEnabled === false
                       ? "API key missing"
                       : "checking…"}
                 </span>
-              </span>
+              </div>
             </button>
           </div>
         </div>

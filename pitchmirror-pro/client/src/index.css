@@ -195,6 +195,192 @@
     font-size: 0.68rem;
     white-space: nowrap;
   }
+  .source-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 300px;
+    padding: 26px 26px 20px;
+    text-align: left;
+    color: var(--color-ink);
+    font: inherit;
+    cursor: pointer;
+    appearance: none;
+    border: 1.5px solid rgba(122, 94, 59, 0.28);
+    border-radius: 22px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0) 42%),
+      repeating-linear-gradient(95deg, rgba(122, 94, 59, 0.032) 0 1px, transparent 1px 6px),
+      #fbf7ef;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 0 rgba(122, 94, 59, 0.06),
+      0 3px 0 #e5d7c4,
+      0 20px 36px -24px rgba(60, 42, 20, 0.42);
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .source-card::before {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+    content: "";
+    border-top: 1.5px solid rgba(122, 94, 59, 0.18);
+    border-right: 1.5px solid rgba(122, 94, 59, 0.18);
+    border-radius: 0 14px 0 0;
+    pointer-events: none;
+  }
+
+  .source-card:hover:not(:disabled) {
+    transform: translateY(-4px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 0 rgba(122, 94, 59, 0.06),
+      0 6px 0 #e5d7c4,
+      0 28px 44px -24px rgba(60, 42, 20, 0.5);
+  }
+
+  .source-card:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  .source-card__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .source-card__icon {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    color: var(--color-primary);
+    border: 1.5px solid rgba(122, 94, 59, 0.18);
+    border-radius: 17px;
+    background: linear-gradient(180deg, #fffdf8, #f1e7d7);
+    box-shadow: 0 2px 0 rgba(122, 94, 59, 0.12);
+  }
+
+  .source-card__icon--ai {
+    color: #b44000;
+    background: linear-gradient(180deg, #fff3ea, #ffe2cf);
+  }
+
+  .source-card__tag {
+    margin-top: 4px;
+    padding: 5px 9px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--color-soft);
+    border: 1px solid rgba(122, 94, 59, 0.18);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.5);
+  }
+
+  .source-card__title {
+    margin-top: 26px;
+    font-size: 32px;
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+  }
+
+  .source-card__body {
+    margin-top: 10px;
+    max-width: none;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.55;
+    color: var(--color-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .source-card__spacer {
+    flex: 1 1 auto;
+  }
+
+  .source-card__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1.5px dashed rgba(122, 94, 59, 0.24);
+  }
+
+  .source-card__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--color-primary);
+  }
+
+  .source-card__arrow {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgba(163, 57, 0, 0.18);
+    border-radius: 999px;
+    background: var(--color-primary-soft);
+    transition:
+      transform 180ms ease,
+      background 180ms ease;
+  }
+
+  .source-card:hover:not(:disabled) .source-card__arrow {
+    transform: translateX(3px);
+    background: #ffdcc2;
+  }
+
+  .source-card__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+
+  .source-card__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: currentColor;
+  }
+
+  @media (max-width: 720px) {
+    .source-card {
+      min-height: 250px;
+      padding: 22px 22px 18px;
+    }
+
+    .source-card__title {
+      margin-top: 20px;
+      font-size: 28px;
+    }
+  }
+
   .arena-card {
     isolation: isolate;
     min-width: 0;
