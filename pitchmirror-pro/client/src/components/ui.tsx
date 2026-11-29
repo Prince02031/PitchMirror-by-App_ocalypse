@@ -66,7 +66,7 @@ export function Stat({
   return (
     <div className="flex flex-col">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-soft">{label}</span>
-      <span className={cn("metric text-2xl font-semibold", tones[tone])}>{value}</span>
+      <span className={cn("font-serif text-[28px] font-extrabold leading-none", tones[tone])}>{value}</span>
       {foot ? <span className="mt-0.5 text-[11px] text-muted">{foot}</span> : null}
     </div>
   );

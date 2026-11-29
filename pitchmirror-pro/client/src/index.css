@@ -2,7 +2,7 @@
 
 @theme {
   --font-sans: "Nunito", ui-rounded, system-ui, sans-serif;
-  --font-serif: "Nunito", ui-rounded, system-ui, sans-serif;
+  --font-serif: "Baloo 2", "Nunito", ui-rounded, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-primary: #a33900;
@@ -52,16 +52,16 @@
     background-attachment: fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: 700;
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3,
   h4 {
-    font-family: var(--font-sans);
-    font-weight: 900;
-    letter-spacing: -0.035em;
+    font-family: var(--font-serif);
+    font-weight: 800;
+    letter-spacing: -0.025em;
   }
   ::selection {
     background: var(--color-primary-soft);
@@ -108,6 +108,8 @@
   .btn-danger {
     @apply inline-flex items-center justify-center gap-2 rounded-full font-extrabold transition-all duration-200 select-none;
     @apply disabled:opacity-50 disabled:pointer-events-none;
+    font-family: var(--font-serif);
+    font-weight: 800;
   }
   .btn-primary {
     @apply text-white;
@@ -167,6 +169,8 @@
   }
   .eyebrow {
     @apply text-[11px] font-bold uppercase tracking-[0.14em] text-primary;
+    font-family: var(--font-serif);
+    font-weight: 800;
   }
   .brand-mark {
     box-shadow: 0 4px 0 var(--color-primary-depth);
@@ -289,6 +293,7 @@
 
   .source-card__title {
     margin-top: 26px;
+    font-family: var(--font-serif);
     font-size: 32px;
     font-weight: 900;
     line-height: 1.05;
