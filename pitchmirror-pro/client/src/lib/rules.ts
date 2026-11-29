@@ -1,4 +1,5 @@
 import { ARENAS, type ArenaDefinition, type ArenaId } from "./arenas";
+import { countFillers } from "./fillers";
 import { clamp } from "./format";
 import type {
   Mode,
@@ -28,26 +29,9 @@ export interface RuleInput {
   pins: TimelinePin[];
   stages: StageCapture[];
   notes?: string;
+  /** Alternative ASR spellings, used only for filler detection. */
+  fillerTexts?: string[];
 }
-
-export const FILLERS = [
-  "um",
-  "uh",
-  "erm",
-  "er",
-  "like",
-  "actually",
-  "basically",
-  "literally",
-  "you know",
-  "i mean",
-  "sort of",
-  "kind of",
-  "mane",
-  "matlab",
-  "ki bole",
-  "thik ache",
-];
 
 const DISCOURSE = [
   "however",
@@ -283,7 +267,8 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   const hasTranscript = wordCount >= 8;
   const wpm = Math.round(input.metrics.wpm || wordCount / minutes || 0);
   const numbers = (text.match(NUMBERS) ?? []).length;
-  const transcriptFillers = FILLERS.reduce((total, filler) => total + countPhrase(text, filler), 0);
+  const fillerStats = countFillers(input.fillerTexts?.length ? input.fillerTexts : [text]);
+  const transcriptFillers = fillerStats.total;
   const fillers = hasTranscript ? transcriptFillers : input.metrics.fillers;
   const fillerRate = wordCount > 0 ? (fillers / wordCount) * 100 : 0;
   const discourse = DISCOURSE.reduce((total, phrase) => total + countPhrase(text, phrase), 0);
@@ -363,7 +348,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
     .map((stage) => {
       const stageWords = wordsOf(stage.transcript).length;
       const stageNumbers = (stage.transcript.match(NUMBERS) ?? []).length;
-      const stageFillers = FILLERS.reduce((total, filler) => total + countPhrase(stage.transcript, filler), 0);
+      const stageFillers = countFillers(stage.transcript).total;
       const ratio = clamp(stage.durationSec > 0 ? stageWords / (stage.durationSec * 2.4) : 0, 0, 1);
       let score = 45 + ratio * 35 + Math.min(stageNumbers, 2) * 6 - Math.min(stageFillers, 4) * 3;
       if (input.arena === "interview") {
@@ -388,6 +373,16 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   if (input.metrics.wpm > 168) fixes.push("Slow the pace into the 140–160 WPM band; pause at section changes.");
   if (input.metrics.wpm > 0 && input.metrics.wpm < 115) fixes.push("Lift the pace; cut long searches for words.");
   if (fillers >= 4) fixes.push("Replace filler clusters with a one-second silent breath.");
+  if (fillerStats.banglish > 0) {
+    const terms = fillerStats.terms
+      .filter((entry) => entry.category === "banglish")
+      .slice(0, 2)
+      .map((entry) => `“${entry.term}”`)
+      .join(" and ");
+    fixes.push(
+      `Replace code-switch fillers such as ${terms} with a one-second pause or an English connector.`,
+    );
+  }
   if (input.metrics.eyeContact < 78) fixes.push("Return your gaze to the lens at the end of each sentence.");
   if (!hasTranscript) fixes.push("Enable browser speech recognition so the next report can score content, not only delivery.");
 
@@ -436,6 +431,11 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
     transcriptSource: hasTranscript ? "browser" : "none",
     confidence: hasTranscript ? "measured" : "estimated",
     fillerCount: fillers,
+    fillerBreakdown: {
+      english: fillerStats.english,
+      banglish: fillerStats.banglish,
+      terms: fillerStats.terms,
+    },
     starEvaluatedBy: input.arena === "interview" ? "rules" : undefined,
   };
 }

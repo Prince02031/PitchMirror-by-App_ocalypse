@@ -34,6 +34,8 @@ import {
   uid,
 } from "../lib/format";
 import { api } from "../lib/api";
+import { buildCheatSheetPreview } from "../lib/cheatSheet";
+import { banglaLabel } from "../lib/fillers";
 import { getVideoUrl } from "../lib/recorder";
 import { navigate, reportIdFromPath, useRoute } from "../lib/router";
 import { useStore } from "../lib/store";
@@ -487,21 +489,31 @@ export function ReportScreen() {
     setToast("Weekly Pass active. Unlimited reports unlocked.");
   };
 
+  const cheatSheetPreview = buildCheatSheetPreview(
+    analysis,
+    metrics,
+    report.mode,
+    report.unlocked,
+  );
+
   const resendSms = async () => {
     const response = await api.cheatSheet(report.id);
+    const delivered = response?.statusCode === "S1000";
     const sent =
       typeof response?.message === "string" && response.message.trim()
         ? response.message
-        : `[PitchMirror SMS] ${
-            analysis.topFixes.slice(0, 2).join(" ") || analysis.headlineStat
-          }`;
+        : cheatSheetPreview;
     addSms({
-      direction: "out",
-      peer: account.msisdn ?? "tel:8801988000120",
+      direction: "in",
+      peer: "21213",
       text: sent,
-      status: "sent",
+      status: delivered ? "delivered" : "sent",
     });
-    setToast("Pocket cheat-sheet queued through /sms/send.");
+    setToast(
+      delivered
+        ? "Pocket cheat-sheet sent through /sms/send."
+        : "SMS endpoint unavailable — local preview only.",
+    );
   };
 
   const dial = 2 * Math.PI * 50;
@@ -595,6 +607,44 @@ export function ReportScreen() {
             <Stat label="Length" value={fmtDuration(metrics.durationSec)} foot={`target ${fmtClock(meta.target)}`} />
           </div>
 
+          {analysis.fillerBreakdown && analysis.fillerBreakdown.terms.length > 0 ? (
+            <div className="mt-3 rounded-xl bg-surface-2/70 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] font-semibold text-ink">Filler split</p>
+                <Chip tone={analysis.fillerBreakdown.banglish > 0 ? "primary" : "neutral"}>
+                  {analysis.fillerBreakdown.banglish} Banglish
+                </Chip>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-lg bg-white p-2">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-soft">English</p>
+                  <p className="metric text-lg font-semibold text-ink">{analysis.fillerBreakdown.english}</p>
+                </div>
+                <div className="rounded-lg bg-white p-2">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-soft">Banglish</p>
+                  <p className="metric text-lg font-semibold text-primary">{analysis.fillerBreakdown.banglish}</p>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {analysis.fillerBreakdown.terms.slice(0, 6).map((entry) => (
+                  <span
+                    key={`${entry.category}-${entry.term}`}
+                    className="rounded-full bg-white px-2 py-1 text-[10px] text-muted"
+                  >
+                    {entry.term}
+                    {banglaLabel(entry.term) ? ` · ${banglaLabel(entry.term)}` : ""} ×{entry.count}
+                  </span>
+                ))}
+              </div>
+              {analysis.fillerBreakdown.banglish > 0 ? (
+                <p className="mt-2 text-[10px] leading-relaxed text-soft">
+                  Code-switching is scored under delivery, not grammar. Replace these with a short pause
+                  or an English connector.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="mt-4 rounded-xl bg-surface-2/80 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
@@ -609,9 +659,7 @@ export function ReportScreen() {
             </p>
             <div className="metric mt-2 rounded-lg bg-white p-2.5 text-[11px] leading-relaxed text-ink shadow-inner">
               <span className="font-semibold text-primary">[PitchMirror SMS]</span>{" "}
-              {analysis.topFixes.length > 0
-                ? analysis.topFixes.slice(0, 2).join(" ")
-                : analysis.headlineStat}
+              {cheatSheetPreview.replace("[PitchMirror SMS] ", "")}
             </div>
             <div className="mt-2 flex items-center justify-end">
               <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[11px]">

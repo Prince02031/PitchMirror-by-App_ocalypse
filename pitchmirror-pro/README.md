@@ -90,6 +90,7 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
 
 - **Two distinct arenas** — Behavioural Interview (3 competencies, STAR, think time), IELTS Speaking (full Part 1 → cue card → Part 3). Different stages, timers, prompts, rubrics and reports — not one shared practice screen.
 - **Two sources for Job and IELTS arenas** — predefined set (default) or free AI-generated questions via OpenRouter with a fallback chain. Fallbacks are refreshed at runtime from OpenRouter's live free-model list, so a retired model ID never breaks the flow. AI questions are optional; scoring keeps a deterministic fallback; no chat history saved.
+- **Banglish-aware filler detection** — fixed English mode with three Bangla fillers: `mane`, `ashole` and `aita`. English speech stays English; only those three words appear in Bangla script (`মানে`, `আসলে`, `এইটা`). Common recogniser aliases such as `Money` and `Ada` are corrected only in filler-heavy phrases. `actually` remains an English filler and is never mapped to `ashole`. No speech-profile selector.
 - **Per-answer AI STAR review** — each interview answer is scored independently as soon as it ends, while the next question prepares. Missing beats and a short rewrite appear on the report. The rule engine scores STAR when AI is unavailable.
 - **Free AI stack** — browser Web Speech API for the transcript (Chrome/Edge), a deterministic rule engine for scoring, and MediaPipe/WebAudio for delivery. No paid AI API required.
 - **Real on-device analysis** — `getUserMedia` + MediaPipe HolisticLandmarker

@@ -1,10 +1,11 @@
-import { FILLERS } from "./rules";
+import { banglaLabel, findFillers, pickFillerText } from "./fillers";
 import type { PinType, TimelinePin } from "./types";
 
 export interface TimedSegment {
   text: string;
   startSec: number;
   endSec: number;
+  alternatives?: string[];
 }
 
 export interface PauseRecord {
@@ -26,22 +27,24 @@ export const GOOD_SOFT = "#d1fae5";
 /** Turn finalised speech chunks into filler-word pins with estimated positions. */
 export function fillerPins(segments: TimedSegment[]): TimelinePin[] {
   const pins: TimelinePin[] = [];
+  const seen = new Set<string>();
   for (const segment of segments) {
-    const text = segment.text.toLowerCase();
+    const text = pickFillerText(segment.text, segment.alternatives);
     const duration = Math.max(0.4, segment.endSec - segment.startSec);
-    for (const filler of FILLERS) {
-      const pattern = new RegExp(`\\b${filler.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
-      let match = pattern.exec(text);
-      while (match) {
-        const offset = text.length > 0 ? match.index / text.length : 0;
-        pins.push({
-          sec: Math.max(1, Math.round(segment.startSec + offset * duration)),
-          type: "filler",
-          label: `Filler “${match[0]}”`,
-          severity: 45,
-        });
-        match = pattern.exec(text);
-      }
+    for (const hit of findFillers(text)) {
+      const offset = text.length > 0 ? hit.index / text.length : 0;
+      const sec = Math.max(1, Math.round(segment.startSec + offset * duration));
+      const key = `${sec}:${hit.category}:${hit.term}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pins.push({
+        sec,
+        type: "filler",
+        label: `${hit.category === "banglish" ? "Banglish filler" : "Filler"} “${hit.matched}${
+          banglaLabel(hit.term) ? ` / ${banglaLabel(hit.term)}` : ""
+        }”`,
+        severity: hit.severity,
+      });
     }
   }
   return pins;
