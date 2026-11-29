@@ -60,6 +60,7 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? "",
+  openrouterEvalApiKey: process.env.OPENROUTER_EVAL_API_KEY ?? "",
   openrouterBaseUrl: process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
   openrouterModels: (
     process.env.OPENROUTER_MODELS ??

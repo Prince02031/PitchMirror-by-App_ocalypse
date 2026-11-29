@@ -162,6 +162,7 @@ export interface AiStarAnswer {
   action: { present: boolean; score: number; evidence: string };
   result: { present: boolean; score: number; evidence: string };
   rewrite?: string;
+  polished?: string;
 }
 
 export function aiStarToEvaluation(answer: AiStarAnswer): StarEvaluation {
@@ -247,6 +248,9 @@ export function applyInterviewStar(
   const readinessScore = rubricScores
     ? Math.round(rubricScores.reduce((total, dim) => total + (dim.score * dim.weight) / 100, 0))
     : analysis.readinessScore;
+  const polishedAnswers = stageResults
+    .map((stage) => byQuestion.get(stage.stageId)?.polished?.trim() ?? "")
+    .filter(Boolean);
 
   return {
     ...analysis,
@@ -255,6 +259,9 @@ export function applyInterviewStar(
     rubricScores,
     readinessScore,
     headlineStat: `${complete}/${stars.length} answers complete STAR · ${analysis.wpm} WPM.`,
+    sayThisInstead: polishedAnswers.length
+      ? polishedAnswers.join("\n\n")
+      : analysis.sayThisInstead,
     starEvaluatedBy: "ai",
   };
 }
@@ -399,10 +406,9 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
   return {
     readinessScore: clamp(readiness, 0, 100),
     headlineStat: headline,
-    transcript:
-      hasTranscript
-        ? text
-        : "No transcript was captured. Enable browser speech recognition (Chrome/Edge) or type notes before the next run for content scoring.",
+    transcript: hasTranscript
+      ? text
+      : "",
     wpm: wpm || 0,
     starScore: hasTranscript
       ? starScoreOverall
@@ -423,10 +429,7 @@ export function analyseWithRules(input: RuleInput): ReportAnalysis {  const aren
           }
         : undefined,
     timelinePins: input.pins.slice().sort((a, b) => a.sec - b.sec),
-    sayThisInstead:
-      input.arena === "interview"
-        ? `Structure every story as S-T-A-R: one line of context, your task, two concrete actions, one measured result. Start with “I”.`
-        : `Extend every Part 3 answer: direct answer → reason → example → contrast. Replace pauses with a short linking phrase such as “What I mean is…”.`,
+    sayThisInstead: "",
     topFixes: fixes.slice(0, 4),
     followUpQuestions: arena.probeBank.slice(0, 2),
     engine: "on-device",

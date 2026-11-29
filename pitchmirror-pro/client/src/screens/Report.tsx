@@ -4,7 +4,6 @@ import {
   Check,
   CheckCircle2,
   Lock,
-  MessageSquare,
   Pause,
   Play,
   RefreshCw,
@@ -28,7 +27,6 @@ import {
   fmtDuration,
   generateCorrelator,
   generateOtp,
-  maskMsisdn,
   normaliseMsisdn,
   poisha,
   uid,
@@ -644,29 +642,6 @@ export function ReportScreen() {
               ) : null}
             </div>
           ) : null}
-
-          <div className="mt-4 rounded-xl bg-surface-2/80 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                <MessageSquare size={15} className="text-primary" /> Pocket SMS cheat-sheet
-              </span>
-              <Chip tone="good">
-                <Send size={12} /> via AppLink /sms/send
-              </Chip>
-            </div>
-            <p className="mt-1.5 text-[12px] text-muted">
-              Delivered to {maskMsisdn(account.msisdn)} for hallway review before the real room.
-            </p>
-            <div className="metric mt-2 rounded-lg bg-white p-2.5 text-[11px] leading-relaxed text-ink shadow-inner">
-              <span className="font-semibold text-primary">[PitchMirror SMS]</span>{" "}
-              {cheatSheetPreview.replace("[PitchMirror SMS] ", "")}
-            </div>
-            <div className="mt-2 flex items-center justify-end">
-              <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[11px]">
-                <Send size={13} /> Resend
-              </button>
-            </div>
-          </div>
         </Card>
       </div>
 
@@ -1070,25 +1045,40 @@ export function ReportScreen() {
               <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
                 <Sparkles size={18} className="text-primary" /> Say this instead
               </h3>
-              <Chip tone="good">polished delivery</Chip>
+              <Chip tone={!unlocked ? "neutral" : "good"}>
+                {!unlocked ? "locked" : "via SMS"}
+              </Chip>
             </div>
             <div className="mt-3 space-y-2">
               <div className="rounded-lg bg-danger-soft/40 p-3">
                 <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-danger">
                   <X size={12} /> Original spoken delivery
                 </p>
-                <p className={cn("mt-1 text-[13px] leading-relaxed text-ink", !unlocked && "blur-sm select-none")}>
-                  {analysis.transcript}
-                </p>
+                {!unlocked ? (
+                  <p className="mt-1 text-[12px] font-semibold leading-relaxed text-muted">
+                    Unlock to reveal the original transcript.
+                  </p>
+                ) : (
+                  <p
+                    className={cn(
+                      "mt-1 text-[13px] leading-relaxed text-ink",
+                      !analysis.transcript?.trim() && "italic text-muted",
+                    )}
+                  >
+                    {analysis.transcript?.trim() || "No transcript captured for this run."}
+                  </p>
+                )}
               </div>
-              <div className="rounded-lg bg-accent-soft/35 p-3">
-                <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent">
-                  <Check size={12} /> Polished rewrite
-                </p>
-                <p className={cn("mt-1 text-[13px] font-medium leading-relaxed text-ink", !unlocked && "blur-sm select-none")}>
-                  {analysis.sayThisInstead}
-                </p>
-              </div>
+              {unlocked ? (
+                <div className="rounded-lg bg-accent-soft/35 p-3">
+                  <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent">
+                    <Check size={12} /> Polished rewrite
+                  </p>
+                  <p className="mt-1 text-[12px] font-semibold leading-relaxed text-muted">
+                    Sent by SMS only. Use “Text me the pocket sheet” to receive it.
+                  </p>
+                </div>
+              ) : null}
             </div>
             {!unlocked ? (
               <div className="mt-3 flex items-center justify-between rounded-lg bg-surface-2 p-2.5">
@@ -1099,7 +1089,17 @@ export function ReportScreen() {
                   Unlock <ArrowRight size={13} />
                 </button>
               </div>
-            ) : null}
+            ) : (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-soft/30 px-3 py-2.5">
+                <span className="flex items-center gap-2 text-[12px] font-semibold text-accent">
+                  <Unlock size={14} /> Full report unlocked
+                  {subscription.active ? " via Weekly Pass" : " via one-time CaaS charge"}
+                </span>
+                <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[12px]">
+                  <Send size={13} /> Text me the pocket sheet
+                </button>
+              </div>
+            )}
           </Card>
 
           {analysis.ieltsBand ? (
@@ -1143,9 +1143,6 @@ export function ReportScreen() {
         <Card className="relative overflow-hidden border-primary/25">
           <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
           <div className="relative flex flex-col items-center gap-3 text-center">
-            <Chip tone="primary">
-              <ShieldCheck size={13} /> Two-step CaaS · 2 API calls + settlement
-            </Chip>
             <h2 className="font-serif text-2xl text-ink md:text-3xl">
               Unlock full replay, rewrite and follow-up drills
             </h2>
@@ -1184,17 +1181,7 @@ export function ReportScreen() {
             </p>
           </div>
         </Card>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-accent-soft/30 px-4 py-3">
-          <span className="flex items-center gap-2 text-[13px] font-semibold text-accent">
-            <Unlock size={15} /> Full report unlocked
-            {subscription.active ? " via Weekly Pass" : " via one-time CaaS charge"}
-          </span>
-          <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[12px]">
-            <Send size={13} /> Text me the pocket sheet
-          </button>
-        </div>
-      )}
+      ) : null}
 
       <Modal
         open={stage !== "closed"}

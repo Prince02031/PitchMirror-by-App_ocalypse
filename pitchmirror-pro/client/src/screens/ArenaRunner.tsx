@@ -114,6 +114,7 @@ export function ArenaRunner({ arena }: Props) {
   const [aiStages, setAiStages] = useState<ArenaStage[] | null>(null);
   const [aiMeta, setAiMeta] = useState<{ model: string; context: string } | null>(null);
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const [starEnabled, setStarEnabled] = useState<boolean | null>(null);
   const [stageIndex, setStageIndex] = useState(-1);
   const [remaining, setRemaining] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -286,6 +287,7 @@ export function ArenaRunner({ arena }: Props) {
   useEffect(() => {
     void api.aiStatus().then((response) => {
       setAiEnabled(response ? Boolean(response.enabled) : false);
+      setStarEnabled(response ? Boolean(response.evaluationEnabled) : false);
     });
   }, [arena]);
 
@@ -410,7 +412,7 @@ export function ArenaRunner({ arena }: Props) {
     if (starRequestsRef.current.has(capture.stageId)) return;
     const wordCount = capture.transcript.trim().split(/\s+/).filter(Boolean).length;
     const fallback = ruleStarEvaluation(capture.transcript);
-    if (wordCount < 8 || aiEnabled !== true) {
+    if (wordCount < 8 || starEnabled !== true) {
       setAnswerStars((current) => ({ ...current, [capture.stageId]: fallback }));
       return;
     }
@@ -582,7 +584,7 @@ export function ArenaRunner({ arena }: Props) {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
 
-    if (arena === "interview" && aiEnabled === true) {
+    if (arena === "interview" && starEnabled === true) {
       for (const capture of capturesRef.current) {
         if (capture.kind === "response" && !starRequestsRef.current.has(capture.stageId)) {
           evaluateStageStar(capture);
@@ -602,6 +604,25 @@ export function ArenaRunner({ arena }: Props) {
     const aiAnswers = [...aiStarsRef.current.values()];
     if (arena === "interview" && aiAnswers.length > 0) {
       enrichedAnalysis = applyInterviewStar(analysis, aiAnswers, starModelRef.current ?? undefined);
+    }
+
+    const transcriptWords = enrichedAnalysis.transcript.trim().split(/\s+/).filter(Boolean).length;
+    if (
+      starEnabled === true &&
+      !enrichedAnalysis.sayThisInstead.trim() &&
+      transcriptWords >= 8
+    ) {
+      const polished = await api.polishTranscript({
+        transcript: enrichedAnalysis.transcript,
+        mode: storeMode,
+        prompt: stages.find((item) => item.kind === "response")?.prompt ?? definition.tagline,
+      });
+      if (polished?.statusCode === "S1000" && polished.polished?.trim()) {
+        enrichedAnalysis = {
+          ...enrichedAnalysis,
+          sayThisInstead: polished.polished.trim(),
+        };
+      }
     }
 
     const report: SessionReport = {
@@ -631,7 +652,7 @@ export function ArenaRunner({ arena }: Props) {
       addReport(report);
     }
     navigate(`/report/${finalId}`);
-  }, [addReport, aiEnabled, arena, cleanupMedia, definition.tagline, notes, stages, storeMode, visionState]);
+  }, [addReport, aiEnabled, arena, cleanupMedia, definition.tagline, notes, stages, starEnabled, storeMode, visionState]);
 
   const advanceStage = useCallback(() => {
     if (finishingRef.current) return;
