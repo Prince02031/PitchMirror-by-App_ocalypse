@@ -1,4 +1,5 @@
 import { MODE_META, type Mode } from "./analysisHelpers.js";
+import { cleanPolishedText } from "./ai/textClean.js";
 
 interface StoredMetrics {
   wpm?: number;
@@ -67,10 +68,7 @@ export function buildCheatSheetMessage(report: CheatSheetReport): string {
   const unlocked = report.unlocked !== false;
   const analysis = report.analysis ?? {};
   const rewrite = unlocked
-    ? String(analysis.sayThisInstead ?? "")
-        .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim()
+    ? cleanPolishedText(String(analysis.sayThisInstead ?? ""))
     : "";
   const fixes = unlocked
     ? (analysis.topFixes ?? []).map((fix) => String(fix).trim()).filter(Boolean)

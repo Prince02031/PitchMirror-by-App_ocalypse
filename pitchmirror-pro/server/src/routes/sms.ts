@@ -5,6 +5,7 @@ import { applink } from "../applink/client.js";
 import { db, logSms, logWebhook, subscriptionActive, type ReportRow } from "../db/index.js";
 import { buildCheatSheetMessage, type CheatSheetReport } from "../cheatSheet.js";
 import { polishTranscript } from "../ai/polish.js";
+import { isFaithful } from "../ai/fidelity.js";
 
 export const smsRouter = Router();
 
@@ -78,7 +79,11 @@ smsRouter.post("/cheat-sheet", withUser, async (req, res) => {
   const transcriptWords = transcript.split(/\s+/).filter(Boolean).length;
   const existingSay = report.analysis?.sayThisInstead?.trim() ?? "";
   const existingSayWords = existingSay.split(/\s+/).filter(Boolean).length;
-  if (existingSay && transcriptWords > 0 && existingSayWords > transcriptWords * 2 + 10) {
+  if (
+    existingSay &&
+    transcriptWords > 0 &&
+    (!isFaithful(transcript, existingSay) || existingSayWords > transcriptWords * 2 + 10)
+  ) {
     report.analysis = { ...report.analysis, sayThisInstead: "" };
   }
 

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { config } from "../config.js";
+import { isFaithful, looksLikeAnswer } from "./fidelity.js";
 import { generateStructured } from "./openrouter.js";
+import { cleanPolishedText } from "./textClean.js";
 
 const BeatSchema = z.object({
   present: z.boolean(),
@@ -51,7 +53,9 @@ Rules:
 - rewrite: one short improved skeleton only when a beat is missing, max 2 sentences. Otherwise "".
 - polished: rewrite the full answer as natural spoken English. Keep the same facts, names,
   numbers and outcome. Invent nothing. Use first person, STAR order, no filler words and no
-  Bangla code-switching. Max 180 words. Return "" if the answer is too short or unintelligible.
+  Bangla code-switching. Remove: um, uh, erm, er, hmm, yeah, actually, basically, literally,
+  you know, i mean, sort of, kind of, mane, ashole, aita. Max 180 words. Return "" if the
+  answer is too short or unintelligible.
 - Return JSON only, no markdown, no commentary:
 {"answers":[{"questionId":"...","situation":{"present":true,"score":7,"evidence":"..."},"task":{"present":true,"score":6,"evidence":"..."},"action":{"present":true,"score":7,"evidence":"..."},"result":{"present":false,"score":2,"evidence":""},"rewrite":"...","polished":"..."}]}`;
 
@@ -95,13 +99,12 @@ export async function evaluateInterviewAnswers(
         ? { present: false, score: 0, evidence: "" }
         : { ...value, score: Math.round(value.score) };
     const sourceWords = source ? wordsOf(source.transcript) : 0;
-    const polishedText = String(answer.polished ?? "")
-      .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
-      .replace(/\s+/g, " ")
-      .replace(/\s+([.,!?])/g, "$1")
-      .trim()
-      .slice(0, 1600);
+    const polishedText = cleanPolishedText(String(answer.polished ?? "")).slice(0, 1600);
     const polishedWords = wordsOf(polishedText);
+    const faithful =
+      Boolean(source) &&
+      looksLikeAnswer(source?.transcript ?? "") &&
+      isFaithful(source?.transcript ?? "", polishedText);
     return {
       ...answer,
       situation: beat(answer.situation),
@@ -109,7 +112,7 @@ export async function evaluateInterviewAnswers(
       action: beat(answer.action),
       result: beat(answer.result),
       polished:
-        tooShort || polishedWords > sourceWords * 2 + 10 ? "" : polishedText,
+        tooShort || !faithful || polishedWords > sourceWords * 2 + 10 ? "" : polishedText,
     };
   });
 

@@ -28,6 +28,32 @@ function deliveryFixes(metrics: VisionMetrics, mode: Mode): string[] {
   return fixes;
 }
 
+function cleanPolishedText(value: string): string {
+  let output = value
+    .replace(/\b(?:um+|uh+|erm+|hmm+|yeah)\b/gi, " ")
+    .replace(/\b(?:you know|i mean|sort of|kind of|basically|literally|actually)\b/gi, " ")
+    .replace(/\b(?:mane|ashole|aita)\b/gi, " ")
+    .replace(/\bashol\s+e\b/gi, " ")
+    .replace(/\basol\s+e\b/gi, " ")
+    .replace(/(?:মানে|আসলে|এইটা|এটা|ঐটা)/g, " ")
+    .replace(/\ber\b/g, " ")
+    .replace(/(^|[.!?]\s+)like\b[,\s]*/gi, "$1")
+    .replace(/,\s*like\s*,/gi, ", ")
+    .replace(/\s*,\s*,/g, ",")
+    .replace(/([.!?])\s*,/g, "$1")
+    .replace(/,\s*([.!?])/g, "$1")
+    .replace(/,\s*$/, ".")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([.,!?;:])/g, "$1")
+    .replace(/([.,!?])\1+/g, "$1")
+    .replace(/^[,\s]+/, "")
+    .trim();
+  if (!output) return "";
+  return output
+    .replace(/([.!?]\s+)([a-z])/g, (_match, punctuation, letter) => punctuation + letter.toUpperCase())
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
 function truncateAtBoundary(value: string, max: number): string {
   if (value.length <= max) return value;
   const cut = value.slice(0, Math.max(0, max - 1));
@@ -61,12 +87,7 @@ export function buildCheatSheetPreview(
   mode: Mode,
   unlocked: boolean,
 ): string {
-  const rewrite = unlocked
-    ? (analysis.sayThisInstead ?? "")
-        .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-    : "";
+  const rewrite = unlocked ? cleanPolishedText(analysis.sayThisInstead ?? "") : "";
   const fixes = unlocked
     ? (analysis.topFixes ?? []).map((fix) => String(fix).trim()).filter(Boolean)
     : [];

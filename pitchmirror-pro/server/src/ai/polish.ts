@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { config } from "../config.js";
+import { isFaithful, looksLikeAnswer } from "./fidelity.js";
 import { generateStructured } from "./openrouter.js";
+import { cleanPolishedText } from "./textClean.js";
 
 const AssessmentSchema = z.object({
   onTopic: z.boolean(),
@@ -22,7 +24,9 @@ Rules:
 - Invent nothing. Do not add results or details that were not spoken.
 - Keep the same meaning and roughly the same length.
 - Use first person and natural spoken English.
-- Remove filler words, repetition, false starts and Bangla code-switching.
+- Remove filler words and Bangla code-switching. Remove: um, uh, erm, er, hmm, yeah, actually,
+  basically, literally, you know, i mean, sort of, kind of, mane, ashole, aita. Keep "like"
+  only when it is a verb meaning enjoy.
 - Keep the answer in a logical order. For behavioural answers use STAR order when present.
 - Return "" only when the transcript has no intelligible words or is under 8 words.
 - If the transcript is off-topic or incomplete, clean what was actually said. Do not invent an answer.
@@ -58,6 +62,10 @@ export async function polishTranscript(input: {
   }
   const transcript = stripPii(input.transcript).slice(0, 6000);
   const prompt = stripPii(input.prompt).slice(0, 500);
+  const answerLike = looksLikeAnswer(transcript);
+  if (!answerLike && input.mode !== "ielts") {
+    return { polished: "", model: "", assessment: undefined };
+  }
   const { data, model } = await generateStructured(
     SYSTEM_PROMPT,
     `Mode: ${input.mode}\nQuestion: ${prompt}\nTranscript:\n${transcript}`,
@@ -68,13 +76,8 @@ export async function polishTranscript(input: {
     { enabled: false },
     config.openrouterEvalApiKey,
   );
-  const polishedRaw = data.polished
-    .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
-    .replace(/\s+/g, " ")
-    .replace(/\s+([.,!?])/g, "$1")
-    .trim()
-    .slice(0, 2000);
-  const polished = polishedRaw;
+  const polishedRaw = cleanPolishedText(data.polished).slice(0, 2000);
+  const polished = !answerLike || !isFaithful(transcript, polishedRaw) ? "" : polishedRaw;
   const clampBand = (value: number) => Math.max(0, Math.min(9, Math.round(value * 2) / 2));
   const assessment = data.assessment
     ? {
