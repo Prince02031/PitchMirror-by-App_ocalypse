@@ -980,6 +980,8 @@ export async function startVision(
       badPostureStartSec = 0;
       badPostureLogged = false;
       lastPosturePinSec = -99;
+      tiltStartSec = 0;
+      tiltLogged = false;
       gestureActive = false;
       gestureCount = 0;
       shoulderWindow.length = 0;
