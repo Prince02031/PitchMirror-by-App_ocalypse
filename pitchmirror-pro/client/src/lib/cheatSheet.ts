@@ -61,13 +61,16 @@ export function buildCheatSheetPreview(
   mode: Mode,
   unlocked: boolean,
 ): string {
-  const rewrite = unlocked ? analysis.sayThisInstead?.trim() ?? "" : "";
+  const rewrite = unlocked
+    ? (analysis.sayThisInstead ?? "")
+        .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    : "";
   const fixes = unlocked
     ? (analysis.topFixes ?? []).map((fix) => String(fix).trim()).filter(Boolean)
     : [];
   const delivery = deliveryFixes(metrics, mode).slice(0, 2).join(" ");
-  const parts = rewrite
-    ? [rewrite, ...(fixes.length > 0 ? [fixes[0]] : [])]
-    : [fixes[0] ?? (delivery || FALLBACK)];
+  const parts = rewrite ? [rewrite] : [fixes[0] ?? (delivery || FALLBACK)];
   return compose(parts);
 }

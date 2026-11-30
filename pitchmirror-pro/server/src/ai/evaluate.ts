@@ -94,15 +94,22 @@ export async function evaluateInterviewAnswers(
       tooShort || !value.present || !value.evidence.trim()
         ? { present: false, score: 0, evidence: "" }
         : { ...value, score: Math.round(value.score) };
+    const sourceWords = source ? wordsOf(source.transcript) : 0;
+    const polishedText = String(answer.polished ?? "")
+      .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .replace(/\s+([.,!?])/g, "$1")
+      .trim()
+      .slice(0, 1600);
+    const polishedWords = wordsOf(polishedText);
     return {
       ...answer,
       situation: beat(answer.situation),
       task: beat(answer.task),
       action: beat(answer.action),
       result: beat(answer.result),
-      polished: tooShort
-        ? ""
-        : String(answer.polished ?? "").trim().slice(0, 1600),
+      polished:
+        tooShort || polishedWords > sourceWords * 2 + 10 ? "" : polishedText,
     };
   });
 

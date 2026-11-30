@@ -11,6 +11,7 @@ interface StoredMetrics {
 
 export interface CheatSheetReport {
   mode?: string;
+  prompt?: string;
   unlocked?: boolean;
   metrics?: StoredMetrics;
   analysis?: {
@@ -65,14 +66,19 @@ function metricFixes(metrics: StoredMetrics, mode: string | undefined): string[]
 export function buildCheatSheetMessage(report: CheatSheetReport): string {
   const unlocked = report.unlocked !== false;
   const analysis = report.analysis ?? {};
-  const rewrite = unlocked ? String(analysis.sayThisInstead ?? "").trim() : "";
+  const rewrite = unlocked
+    ? String(analysis.sayThisInstead ?? "")
+        .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    : "";
   const fixes = unlocked
     ? (analysis.topFixes ?? []).map((fix) => String(fix).trim()).filter(Boolean)
     : [];
   const delivery = metricFixes(report.metrics ?? {}, report.mode).slice(0, 2).join(" ");
 
   const parts = rewrite
-    ? [rewrite, ...(fixes.length > 0 ? [fixes[0]] : [])]
+    ? [rewrite]
     : [fixes[0] ?? (delivery || FALLBACK)];
 
   return composeMessage(parts);

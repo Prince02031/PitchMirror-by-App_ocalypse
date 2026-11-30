@@ -68,7 +68,13 @@ export async function polishTranscript(input: {
     { enabled: false },
     config.openrouterEvalApiKey,
   );
-  const polished = data.polished.trim().slice(0, 2000);
+  const polishedRaw = data.polished
+    .replace(/\b(?:um+|uh+|erm+|hmm+)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([.,!?])/g, "$1")
+    .trim()
+    .slice(0, 2000);
+  const polished = polishedRaw;
   const clampBand = (value: number) => Math.max(0, Math.min(9, Math.round(value * 2) / 2));
   const assessment = data.assessment
     ? {
@@ -81,6 +87,11 @@ export async function polishTranscript(input: {
       }
     : undefined;
   if (polished.length < 20) return { polished: "", model, assessment };
+  const sourceWords = transcript.split(/\s+/).filter(Boolean).length;
+  const polishedWords = polished.split(/\s+/).filter(Boolean).length;
+  if (sourceWords > 0 && polishedWords > sourceWords * 2 + 10) {
+    return { polished: "", model, assessment };
+  }
   const numbers = (value: string) =>
     new Set((value.match(/\b\d+(?:[.,]\d+)?%?\b/g) ?? []).map((item) => item.replace(/%$/, "")));
   const sourceNumbers = numbers(transcript);

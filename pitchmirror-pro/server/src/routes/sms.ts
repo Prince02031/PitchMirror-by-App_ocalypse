@@ -2,8 +2,9 @@ import { Router } from "express";
 import { withUser, type AuthedRequest } from "../auth.js";
 import { config } from "../config.js";
 import { applink } from "../applink/client.js";
-import { db, logSms, logWebhook, type ReportRow } from "../db/index.js";
+import { db, logSms, logWebhook, subscriptionActive, type ReportRow } from "../db/index.js";
 import { buildCheatSheetMessage, type CheatSheetReport } from "../cheatSheet.js";
+import { polishTranscript } from "../ai/polish.js";
 
 export const smsRouter = Router();
 
@@ -70,8 +71,47 @@ smsRouter.post("/cheat-sheet", withUser, async (req, res) => {
   }
   const report = {
     ...(JSON.parse(row.report_json) as CheatSheetReport),
-    unlocked: row.unlocked === 1,
+    unlocked: row.unlocked === 1 || subscriptionActive(user),
   } as CheatSheetReport;
+
+  const transcript = String(report.analysis?.transcript ?? "").trim();
+  const transcriptWords = transcript.split(/\s+/).filter(Boolean).length;
+  const existingSay = report.analysis?.sayThisInstead?.trim() ?? "";
+  const existingSayWords = existingSay.split(/\s+/).filter(Boolean).length;
+  if (existingSay && transcriptWords > 0 && existingSayWords > transcriptWords * 2 + 10) {
+    report.analysis = { ...report.analysis, sayThisInstead: "" };
+  }
+
+  if (
+    report.unlocked !== false &&
+    !report.analysis?.sayThisInstead?.trim() &&
+    config.openrouterEvalApiKey
+  ) {
+    if (transcriptWords >= 8) {
+      try {
+        const polished = await polishTranscript({
+          transcript,
+          mode: report.mode ?? "job",
+          prompt: report.prompt ?? "",
+        });
+        if (polished.polished) {
+          report.analysis = {
+            ...report.analysis,
+            sayThisInstead: polished.polished,
+          };
+          const stored = JSON.parse(row.report_json) as CheatSheetReport;
+          stored.analysis = report.analysis;
+          db.prepare("UPDATE reports SET report_json = ? WHERE id = ?").run(
+            JSON.stringify(stored),
+            reportId,
+          );
+        }
+      } catch {
+        /* fall back to delivery metrics */
+      }
+    }
+  }
+
   const message = buildCheatSheetMessage(report);
 
   if (config.mode === "live") {
