@@ -9,8 +9,8 @@ carrier-billed on Banglalink, with video that never leaves your device.
 
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white&style=flat-square)](https://www.typescriptlang.org)
-[![Node](https://img.shields.io/badge/Node-20%2B-339933?logo=node.js&logoColor=white&style=flat-square)](https://nodejs.org)
-[![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57?logo=sqlite&logoColor=white&style=flat-square)](https://sqlite.org)
+[![Node](https://img.shields.io/badge/Node-22.5%2B-339933?logo=node.js&logoColor=white&style=flat-square)](https://nodejs.org)
+[![SQLite](https://img.shields.io/badge/SQLite-node%3Asqlite-003B57?logo=sqlite&logoColor=white&style=flat-square)](https://sqlite.org)
 [![AppLink](https://img.shields.io/badge/Banglalink-AppLink-F16724?style=flat-square)](https://dev.applink.com.bd)
 [![BDT](https://img.shields.io/badge/currency-BDT-F16724?style=flat-square)](#pricing)
 
@@ -175,8 +175,8 @@ Diagrams from the design document:
 
 | Layer | Choice |
 |---|---|
-| Server | Node 20+, Express 5.3, TypeScript 7, `tsx` |
-| Database | SQLite via better-sqlite3 13 (WAL) |
+| Server | Node 22.5+, Express 5.3, TypeScript 7, `tsx` |
+| Database | SQLite via Node.js built-in `node:sqlite` (WAL) |
 | Validation | Zod 4 |
 | Auth | jsonwebtoken 9 + httpOnly cookie |
 | Jobs | setInterval workers (reconcile, reminders, expiry) |
@@ -188,7 +188,7 @@ Diagrams from the design document:
 
 ### Prerequisites
 
-- Node.js **20 or newer** (developed on 24)
+- Node.js **22.5 or newer** (`node:sqlite` is built in; developed on 24)
 - npm 10+
 - A modern browser with camera/mic (Chrome or Edge recommended; Safari records `audio/mp4`)
 
