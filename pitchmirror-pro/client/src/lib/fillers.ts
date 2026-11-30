@@ -28,6 +28,7 @@ const DEFINITIONS: FillerDefinition[] = [
   { term: "erm", category: "english", variants: ["erm", "ermm"], severity: 45 },
   { term: "er", category: "english", variants: ["er"], severity: 40 },
   { term: "hmm", category: "english", variants: ["hmm", "hm", "hmmm"], severity: 40 },
+  { term: "yeah", category: "english", variants: ["yeah"], severity: 35 },
   { term: "like", category: "english", variants: ["like"], severity: 35 },
   { term: "actually", category: "english", variants: ["actually"], severity: 35 },
   { term: "basically", category: "english", variants: ["basically"], severity: 40 },
