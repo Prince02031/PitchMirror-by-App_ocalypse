@@ -36,14 +36,7 @@ export function AppShell({
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <div className="pointer-events-none absolute -top-24 left-1/2 -z-10 h-96 w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-r from-primary-soft/40 via-accent-soft/25 to-surface-3 blur-3xl" />
 
-      <header
-        className={cn(
-          "sticky top-0 z-40",
-          showNav
-            ? "border-b border-line/30 bg-surface/80 backdrop-blur-xl"
-            : "border-b-0 bg-transparent",
-        )}
-      >
+      <header className="sticky top-0 z-40 bg-transparent">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-8">
           <button
             className="flex items-center gap-2.5 text-left"

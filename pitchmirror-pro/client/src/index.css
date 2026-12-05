@@ -186,10 +186,10 @@
     box-shadow: 0 3px 0 rgba(104, 74, 45, 0.1);
   }
   .nav-button--active {
-    background: #fff1e8;
+    background: transparent;
     color: var(--color-primary);
-    border-color: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 3px 0 rgba(163, 57, 0, 0.17);
+    border-color: transparent;
+    box-shadow: none;
   }
   .nav-button--mobile {
     flex: 1 1 0;
