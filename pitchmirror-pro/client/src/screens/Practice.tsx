@@ -423,7 +423,7 @@ export function PracticeScreen() {
             <h3 className="font-serif text-2xl text-ink">Bring the arena to life</h3>
             <p className="max-w-md text-sm text-muted">
               Enable the camera for real-time gaze, posture and gesture telemetry. Video is
-              recorded locally into IndexedDB and never uploaded.
+              recorded locally; sharing a report with an assigned mentor uploads a private copy.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
@@ -540,8 +540,8 @@ export function PracticeScreen() {
         <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-2">
           <div className="glass flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px]">
             <ShieldCheck size={13} className="text-accent" />
-            <span className="font-semibold text-ink">Local IndexedDB</span>
-            <span className="text-soft">zero cloud video</span>
+            <span className="font-semibold text-ink">Local by default</span>
+            <span className="text-soft">share sends a private copy</span>
           </div>
           <div className="flex items-center gap-2">
             {cameraState === "on" ? (

@@ -37,6 +37,8 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   msisdn TEXT NOT NULL UNIQUE,
+  firebase_uid TEXT,
+  email TEXT,
   otp_verified INTEGER NOT NULL DEFAULT 0,
   sub_status TEXT NOT NULL DEFAULT 'UNREGISTERED',
   sub_expires_at TEXT,
@@ -122,6 +124,9 @@ CREATE TABLE IF NOT EXISTS mentor_feedback (
   report_id TEXT NOT NULL REFERENCES reports(id),
   sender_msisdn TEXT NOT NULL,
   tip_text TEXT NOT NULL,
+  author_user_id INTEGER REFERENCES users(id),
+  question_id TEXT,
+  channel TEXT NOT NULL DEFAULT 'sms',
   received_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -159,6 +164,98 @@ CREATE TABLE IF NOT EXISTS webhook_dedupe (
   key TEXT PRIMARY KEY,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS orgs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'institution',
+  contact_email TEXT,
+  plan TEXT NOT NULL DEFAULT 'pilot',
+  seats INTEGER NOT NULL DEFAULT 25,
+  billing_email TEXT,
+  renewal_date TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS org_members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('org_admin','org_mentor','org_learner')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','invited','disabled')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (org_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_members_user ON org_members(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_org_members_org ON org_members(org_id, role, status);
+
+CREATE TABLE IF NOT EXISTS org_invites (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('org_admin','org_mentor','org_learner')),
+  code TEXT NOT NULL UNIQUE,
+  cohort_id TEXT REFERENCES org_cohorts(id),
+  expires_at TEXT,
+  accepted_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_invites_org ON org_invites(org_id, accepted_at);
+
+CREATE TABLE IF NOT EXISTS org_cohorts (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  name TEXT NOT NULL,
+  track TEXT NOT NULL,
+  prompt TEXT,
+  deadline TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_cohorts_org ON org_cohorts(org_id);
+
+CREATE TABLE IF NOT EXISTS org_cohort_members (
+  cohort_id TEXT NOT NULL REFERENCES org_cohorts(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  joined_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (cohort_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS mentor_assignments (
+  mentor_user_id INTEGER NOT NULL REFERENCES users(id),
+  cohort_id TEXT NOT NULL REFERENCES org_cohorts(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (mentor_user_id, cohort_id)
+);
+
+CREATE TABLE IF NOT EXISTS report_shares (
+  report_id TEXT PRIMARY KEY REFERENCES reports(id),
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  cohort_id TEXT REFERENCES org_cohorts(id),
+  learner_id INTEGER NOT NULL REFERENCES users(id),
+  shared_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_report_shares_org ON report_shares(org_id, revoked_at);
+
+CREATE TABLE IF NOT EXISTS video_assets (
+  report_id TEXT PRIMARY KEY REFERENCES reports(id),
+  storage_key TEXT NOT NULL UNIQUE,
+  mime_type TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  duration_sec INTEGER,
+  uploaded_at TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS mentor_views (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mentor_user_id INTEGER NOT NULL REFERENCES users(id),
+  report_id TEXT NOT NULL REFERENCES reports(id),
+  viewed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mentor_views_report ON mentor_views(report_id, viewed_at);
 `);
 
 try {
@@ -167,12 +264,78 @@ try {
   // Column already exists on fresh or migrated DBs
 }
 
+try {
+  db.exec("ALTER TABLE users ADD COLUMN firebase_uid TEXT");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_firebase_uid ON users(firebase_uid) WHERE firebase_uid IS NOT NULL",
+  );
+} catch {
+  // Index already exists
+}
+
+try {
+  db.exec("ALTER TABLE mentor_feedback ADD COLUMN author_user_id INTEGER REFERENCES users(id)");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE mentor_feedback ADD COLUMN question_id TEXT");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE mentor_feedback ADD COLUMN channel TEXT NOT NULL DEFAULT 'sms'");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE report_shares ADD COLUMN cohort_id TEXT REFERENCES org_cohorts(id)");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE org_invites ADD COLUMN cohort_id TEXT REFERENCES org_cohorts(id)");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE orgs ADD COLUMN plan TEXT NOT NULL DEFAULT 'pilot'");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE orgs ADD COLUMN seats INTEGER NOT NULL DEFAULT 25");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE orgs ADD COLUMN billing_email TEXT");
+} catch {
+  // Column already exists
+}
+try {
+  db.exec("ALTER TABLE orgs ADD COLUMN renewal_date TEXT");
+} catch {
+  // Column already exists
+}
+
 // USSD is not provisioned on this Applink account; drop the retired session table.
 db.exec("DROP TABLE IF EXISTS ussd_sessions");
 
 export interface UserRow {
   id: number;
   msisdn: string;
+  firebase_uid?: string | null;
+  email?: string | null;
   otp_verified: number;
   sub_status: string;
   sub_expires_at: string | null;
@@ -214,6 +377,23 @@ export function ensureUser(msisdn: string): UserRow {
   if (existing) return existing;
   db.prepare("INSERT INTO users (msisdn) VALUES (?)").run(msisdn);
   return db.prepare("SELECT * FROM users WHERE msisdn = ?").get(msisdn) as UserRow;
+}
+
+export function ensureFirebaseUser(uid: string, email: string | null): UserRow {
+  const existing = db.prepare("SELECT * FROM users WHERE firebase_uid = ?").get(uid) as
+    | UserRow
+    | undefined;
+  if (existing) {
+    if (email && existing.email !== email) {
+      db.prepare("UPDATE users SET email = ? WHERE id = ?").run(email, existing.id);
+    }
+    return db.prepare("SELECT * FROM users WHERE id = ?").get(existing.id) as UserRow;
+  }
+  const placeholder = `firebase:${uid}`;
+  db.prepare(
+    "INSERT INTO users (msisdn, firebase_uid, email, otp_verified) VALUES (?, ?, ?, 1)",
+  ).run(placeholder, uid, email);
+  return db.prepare("SELECT * FROM users WHERE firebase_uid = ?").get(uid) as UserRow;
 }
 
 export function userById(id: number): UserRow | undefined {

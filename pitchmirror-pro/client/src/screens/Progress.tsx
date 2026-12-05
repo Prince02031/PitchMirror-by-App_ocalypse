@@ -3,9 +3,7 @@ import {
   Bell,
   CheckCircle2,
   ChevronRight,
-  Copy,
   Gauge,
-  MessageSquare,
   ShieldCheck,
   Timer,
   Trash2,
@@ -23,7 +21,7 @@ import {
 } from "chart.js";
 import { Line } from "react-chartjs-2";
 import { Card, Chip, Progress, SectionHead, Toast } from "../components/ui";
-import { clamp, fmtClock, maskMsisdn, relTime } from "../lib/format";
+import { clamp, fmtClock, maskMsisdn } from "../lib/format";
 import { api } from "../lib/api";
 import { deleteVideo } from "../lib/recorder";
 import { navigate } from "../lib/router";
@@ -67,20 +65,7 @@ export function ProgressScreen() {
 
   const [now, setNow] = useState(Date.now());
   const [toast, setToast] = useState<string | null>(null);
-  const [mentorTips, setMentorTips] = useState<
-    Array<{ id: string; sender: string; text: string; at: number }>
-  >([]);
   const subscriptionActionRef = useRef(0);
-
-  const latestStoredReport = useMemo(() => {
-    const ordered = reports.slice().sort((a, b) => a.createdAt - b.createdAt);
-    return ordered[ordered.length - 1];
-  }, [reports]);
-  const activeShareCode = latestStoredReport?.shareCode ?? "";
-  const shareCode = (
-    activeShareCode ||
-    (latestStoredReport?.id ?? "pitch-demo").replace(/[^a-z0-9]/gi, "").slice(-12)
-  ).toUpperCase();
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -103,19 +88,7 @@ export function ProgressScreen() {
         );
       }
     });
-    void api.mentorFeedback(activeShareCode || undefined).then((response) => {
-      if (response?.statusCode === "S1000") {
-        setMentorTips(
-          response.feedback.map((entry) => ({
-            id: `fb-${entry.id}`,
-            sender: entry.sender_msisdn,
-            text: entry.tip_text,
-            at: new Date(entry.received_at.replace(" ", "T") + "Z").getTime(),
-          })),
-        );
-      }
-    });
-  }, [activeShareCode, upsertReports, syncSubscription]);
+  }, [upsertReports, syncSubscription]);
 
   useEffect(() => {
     if (!toast) return;
@@ -181,8 +154,6 @@ export function ProgressScreen() {
   const hours = Math.floor((remaining % 86400000) / 3600000);
   const mins = Math.floor((remaining % 3600000) / 60000);
   const secs = Math.floor((remaining % 60000) / 1000);
-
-  const tips = mentorTips;
 
   const chartData = {
     labels: sorted.map((report) => new Date(report.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
@@ -481,64 +452,9 @@ export function ProgressScreen() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <div className="flex items-center justify-between">
-            <p className="eyebrow">Crowdsourced intelligence</p>
-            <Chip>shortcode 21213</Chip>
-          </div>
-          <h2 className="mt-1 font-serif text-2xl text-ink">Mentor &amp; peer SMS tips</h2>
-          <p className="mt-1 text-[12px] text-muted">
-            Advisors text <span className="metric text-ink">PM FEEDBACK [CODE] [MESSAGE]</span>; tips
-            appear in this card.
-          </p>
-
-          <div className="mt-3 flex items-center justify-between rounded-xl bg-surface-2/70 p-3">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-soft">Your share code</p>
-              <p className="metric text-lg font-semibold tracking-wider text-primary">{shareCode}</p>
-            </div>
-            <button
-              onClick={() => {
-                void navigator.clipboard.writeText(shareCode);
-                setToast("Share code copied.");
-              }}
-              className="btn-ghost px-3 py-1.5 text-[11px]"
-            >
-              <Copy size={13} /> Copy
-            </button>
-          </div>
-
-          <div className="mt-3 space-y-2">
-            {tips.length === 0 ? (
-              <p className="rounded-lg bg-surface-2/60 p-3 text-[12px] text-muted">
-                No tips yet. Text PM FEEDBACK from a mentor handset.
-              </p>
-            ) : (
-              tips.slice(0, 3).map((tip) => (
-                <div key={tip.id} className="rounded-lg bg-surface-2/60 p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-                      <MessageSquare size={13} className="text-primary" /> {maskMsisdn(tip.sender)}
-                    </span>
-                    <Chip>{relTime(tip.at)}</Chip>
-                  </div>
-                  <p className="mt-1 text-[12px] italic leading-relaxed text-muted">{tip.text}</p>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="mt-3 flex items-center justify-between text-[10px] text-soft">
-            <span>Synced from carrier inbound webhook · tips unverified</span>
-            <button onClick={() => navigate("/simulator")} className="flex items-center gap-0.5 text-primary hover:underline">
-              Manage <ChevronRight size={12} />
-            </button>
-          </div>
-        </Card>
-
-        <Card className="lg:col-span-6">
-          <div className="flex items-center justify-between">
-            <p className="eyebrow">Direct carrier billing</p>
+      <Card>
+        <div className="flex items-center justify-between">
+          <p className="eyebrow">Direct carrier billing</p>
             <Chip tone={subscription.active ? "good" : "neutral"}>
               {subscription.active ? "active" : "not subscribed"}
             </Chip>
@@ -607,7 +523,6 @@ export function ProgressScreen() {
             </div>
           </div>
         </Card>
-      </div>
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">

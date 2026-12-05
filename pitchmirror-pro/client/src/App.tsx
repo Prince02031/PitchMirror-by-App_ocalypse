@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "./components/AppShell";
 import { api } from "./lib/api";
 import { arenaForMode, type ArenaId } from "./lib/arenas";
@@ -7,6 +7,7 @@ import { useStore } from "./lib/store";
 import { ArenaRunner } from "./screens/ArenaRunner";
 import { CohortsScreen } from "./screens/Cohorts";
 import { LandingScreen } from "./screens/Landing";
+import { OrgScreen } from "./screens/OrgScreen";
 import { ProgressScreen } from "./screens/Progress";
 import { ReportScreen } from "./screens/Report";
 import { ReportHomeScreen } from "./screens/ReportHome";
@@ -35,6 +36,11 @@ export default function App() {
   const setOnline = useStore((state) => state.setOnline);
   const simulatorEnabled = useStore((state) => state.simulatorEnabled);
   const setSimulatorEnabled = useStore((state) => state.setSimulatorEnabled);
+  const [landingStage, setLandingStage] = useState<"choose" | "self" | "org">("choose");
+
+  useEffect(() => {
+    if (path !== "/") setLandingStage("choose");
+  }, [path]);
 
   useEffect(() => {
     const syncHealth = () => {
@@ -51,7 +57,7 @@ export default function App() {
   const arenaMatch = path.match(/^\/arena\/([a-z]+)$/);
   const arena = arenaMatch && ARENA_PATHS.has(arenaMatch[1] as ArenaId) ? (arenaMatch[1] as ArenaId) : null;
 
-  let screen = <LandingScreen />;
+  let screen = <LandingScreen onStageChange={setLandingStage} />;
   if (arena) screen = <ArenaRunner arena={arena} />;
   else if (path === "/practice") screen = <ArenaRedirect />;
   else if (path === "/report") screen = <ReportHomeScreen />;
@@ -59,11 +65,16 @@ export default function App() {
   else if (path.startsWith("/report/")) screen = <ReportScreen />;
   else if (path === "/progress") screen = <ProgressScreen />;
   else if (path === "/cohorts") screen = <CohortsScreen />;
+  else if (path === "/org") screen = <OrgScreen />;
   else if (path === "/simulator") {
     if (simulatorEnabled === true) screen = <SimulatorScreen />;
     else if (simulatorEnabled === false) screen = <SimulatorRedirect />;
     else screen = <div className="py-10" />;
   }
 
-  return <AppShell>{screen}</AppShell>;
+  return (
+    <AppShell showNav={!(path === "/org" || (path === "/" && landingStage !== "self"))}>
+      {screen}
+    </AppShell>
+  );
 }

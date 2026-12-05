@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PitchMirror — Workspace mock</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=DM+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #fbf6ee;
+        --surface: #fffdf8;
+        --ink: #231f1a;
+        --muted: #766d63;
+        --soft: #a89c8f;
+        --line: #e8dacb;
+        --orange: #b63b11;
+        --orange-light: #c94b1a;
+        --orange-deep: #872906;
+        --peach: #f6dccb;
+        --sage: #dfeadd;
+        --shadow: rgba(72, 48, 24, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+
+      body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow-x: hidden;
+        background:
+          radial-gradient(900px 520px at 84% 8%, rgba(223, 234, 221, 0.9), transparent 64%),
+          radial-gradient(760px 500px at 8% 100%, rgba(246, 220, 203, 0.7), transparent 66%),
+          var(--bg);
+        color: var(--ink);
+        font-family: "DM Sans", system-ui, sans-serif;
+      }
+
+      .blob {
+        position: fixed;
+        z-index: 0;
+        border-radius: 50%;
+        filter: blur(2px);
+        pointer-events: none;
+      }
+
+      .blob--sage {
+        top: -180px;
+        right: -140px;
+        width: 460px;
+        height: 460px;
+        background: rgba(205, 224, 202, 0.55);
+      }
+
+      .blob--peach {
+        bottom: -220px;
+        left: -160px;
+        width: 520px;
+        height: 520px;
+        background: rgba(246, 215, 195, 0.55);
+      }
+
+      .dot {
+        position: fixed;
+        z-index: 0;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--orange);
+        opacity: 0.35;
+      }
+
+      .dot--one {
+        top: 22%;
+        left: 15%;
+      }
+
+      .dot--two {
+        top: 68%;
+        right: 13%;
+        width: 5px;
+        height: 5px;
+        background: #6f8f6a;
+      }
+
+      .dot--three {
+        top: 30%;
+        right: 22%;
+        width: 4px;
+        height: 4px;
+        background: #d6b08e;
+      }
+
+      header {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 26px 38px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 11px;
+        text-decoration: none;
+        color: var(--ink);
+      }
+
+      .brand__mark {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--orange);
+        color: #fff;
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        box-shadow: 0 4px 0 var(--orange-deep);
+      }
+
+      .brand__name {
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+
+      .preview-pill {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 253, 248, 0.6);
+        padding: 8px 14px;
+        color: var(--soft);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      main {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        padding: 26px 24px 64px;
+      }
+
+      .panel {
+        width: min(100%, 820px);
+        text-align: center;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 18px;
+        color: var(--orange);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--orange);
+        box-shadow: 0 0 0 5px rgba(182, 59, 17, 0.1);
+      }
+
+      h1 {
+        margin: 0 auto;
+        max-width: 740px;
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-size: clamp(42px, 6.2vw, 72px);
+        font-weight: 800;
+        letter-spacing: -0.055em;
+        line-height: 0.98;
+        text-wrap: balance;
+      }
+
+      .highlight {
+        position: relative;
+        display: inline-block;
+        color: var(--orange);
+        white-space: nowrap;
+      }
+
+      .highlight svg {
+        position: absolute;
+        right: 0;
+        bottom: -10px;
+        width: 100%;
+        height: 12px;
+        overflow: visible;
+      }
+
+      .subtitle {
+        margin: 24px auto 0;
+        max-width: 390px;
+        color: var(--muted);
+        font-size: 15px;
+        font-weight: 500;
+        line-height: 1.6;
+      }
+
+      .choices {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        margin-top: 54px;
+      }
+
+      .choice {
+        position: relative;
+        display: flex;
+        width: 172px;
+        height: 172px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        border: 1.5px solid var(--line);
+        border-radius: 50%;
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+        box-shadow:
+          0 10px 0 #eadbc9,
+          0 22px 42px rgba(82, 55, 28, 0.08);
+        transition:
+          transform 180ms ease,
+          box-shadow 180ms ease,
+          background 180ms ease,
+          color 180ms ease,
+          border-color 180ms ease;
+      }
+
+      .choice:hover {
+        transform: translateY(-5px);
+        border-color: #d7c4ae;
+        box-shadow:
+          0 15px 0 #eadbc9,
+          0 28px 48px rgba(82, 55, 28, 0.12);
+      }
+
+      .choice:focus-visible {
+        outline: 3px solid rgba(182, 59, 17, 0.35);
+        outline-offset: 6px;
+      }
+
+      .choice__icon {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        color: var(--orange);
+      }
+
+      .choice__icon svg {
+        width: 36px;
+        height: 36px;
+      }
+
+      .choice__label {
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-size: 13.5px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+      }
+
+      .choice.is-active {
+        border-color: var(--orange);
+        background: linear-gradient(145deg, var(--orange-light), var(--orange) 54%, #a8340d);
+        color: #fff;
+        transform: translateY(-3px);
+        box-shadow:
+          0 11px 0 var(--orange-deep),
+          0 26px 48px rgba(182, 59, 17, 0.3),
+          0 0 0 12px rgba(182, 59, 17, 0.09);
+      }
+
+      .choice.is-active .choice__icon {
+        color: #fff;
+      }
+
+      .choice.is-active::after {
+        content: "";
+        position: absolute;
+        inset: -21px;
+        border: 1px dashed rgba(182, 59, 17, 0.28);
+        border-radius: 50%;
+      }
+
+      .connector {
+        display: flex;
+        width: 68px;
+        align-items: center;
+        gap: 7px;
+        color: var(--line);
+      }
+
+      .connector__line {
+        flex: 1;
+        border-top: 2px dashed #d9c7b5;
+      }
+
+      .connector__dot {
+        width: 5px;
+        height: 5px;
+        flex: none;
+        border-radius: 50%;
+        background: #d9c7b5;
+      }
+
+      .cta {
+        display: inline-flex;
+        min-width: 356px;
+        height: 62px;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 50px;
+        border: 0;
+        border-radius: 999px;
+        background: linear-gradient(180deg, var(--orange-light), var(--orange) 52%, #a8340d);
+        color: #fff;
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        cursor: pointer;
+        box-shadow:
+          0 7px 0 var(--orange-deep),
+          0 20px 34px rgba(182, 59, 17, 0.24);
+        transition:
+          transform 140ms ease,
+          box-shadow 140ms ease,
+          filter 140ms ease;
+      }
+
+      .cta:hover {
+        filter: brightness(1.04);
+        transform: translateY(-2px);
+        box-shadow:
+          0 9px 0 var(--orange-deep),
+          0 24px 38px rgba(182, 59, 17, 0.28);
+      }
+
+      .cta:active {
+        transform: translateY(5px);
+        box-shadow:
+          0 2px 0 var(--orange-deep),
+          0 10px 20px rgba(182, 59, 17, 0.18);
+      }
+
+      .cta:focus-visible {
+        outline: 3px solid rgba(182, 59, 17, 0.32);
+        outline-offset: 6px;
+      }
+
+      .cta__arrow {
+        display: grid;
+        width: 27px;
+        height: 27px;
+        place-items: center;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      .cta__arrow svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .footnote {
+        margin: 22px 0 0;
+        color: var(--soft);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      @media (max-width: 680px) {
+        header {
+          padding: 20px;
+        }
+
+        .preview-pill {
+          display: none;
+        }
+
+        main {
+          padding: 12px 18px 44px;
+        }
+
+        h1 {
+          font-size: clamp(38px, 11vw, 52px);
+        }
+
+        .subtitle {
+          margin-top: 20px;
+          font-size: 14px;
+        }
+
+        .choices {
+          gap: 12px;
+          margin-top: 42px;
+        }
+
+        .choice {
+          width: 132px;
+          height: 132px;
+          gap: 9px;
+        }
+
+        .choice__icon {
+          width: 38px;
+          height: 38px;
+        }
+
+        .choice__icon svg {
+          width: 30px;
+          height: 30px;
+        }
+
+        .choice__label {
+          font-size: 12px;
+        }
+
+        .choice.is-active::after {
+          inset: -14px;
+        }
+
+        .connector {
+          width: 32px;
+        }
+
+        .cta {
+          width: 100%;
+          min-width: 0;
+          max-width: 356px;
+          height: 58px;
+          margin-top: 42px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <span class="blob blob--sage"></span>
+    <span class="blob blob--peach"></span>
+    <span class="dot dot--one"></span>
+    <span class="dot dot--two"></span>
+    <span class="dot dot--three"></span>
+
+    <header>
+      <a class="brand" href="#">
+        <span class="brand__mark">PM</span>
+        <span class="brand__name">PitchMirror</span>
+      </a>
+      <span class="preview-pill">UI preview</span>
+    </header>
+
+    <main>
+      <section class="panel" aria-labelledby="workspace-title">
+        <p class="eyebrow">Your space</p>
+        <h1 id="workspace-title">
+          Choose your
+          <span class="highlight">
+            workspace
+            <svg viewBox="0 0 240 12" fill="none" aria-hidden="true">
+              <path
+                d="M3 8.5C51 3.5 112 2.5 237 6.5"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+        </h1>
+        <p class="subtitle">For yourself, or for your institution.</p>
+
+        <div class="choices" role="group" aria-label="Choose a workspace">
+          <button class="choice" type="button" data-choice="self" aria-pressed="false">
+            <span class="choice__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="7.2" r="3.2" />
+                <path d="M5.8 19.2c.7-3.5 3.1-5.4 6.2-5.4s5.5 1.9 6.2 5.4" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="choice__label">For myself</span>
+          </button>
+
+          <span class="connector" aria-hidden="true">
+            <span class="connector__line"></span>
+            <span class="connector__dot"></span>
+            <span class="connector__line"></span>
+          </span>
+
+          <button
+            class="choice is-active"
+            type="button"
+            data-choice="org"
+            aria-pressed="true"
+          >
+            <span class="choice__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M4 20h16" stroke-linecap="round" />
+                <path d="M6.5 20V9.5L12 5l5.5 4.5V20" stroke-linejoin="round" />
+                <path d="M10 20v-3.2h4V20" stroke-linejoin="round" />
+                <path d="M9.5 11.5h1M13.5 11.5h1" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="choice__label">For institution</span>
+          </button>
+        </div>
+
+        <button class="cta" id="cta" type="button">
+          <span id="cta-label">Open institution workspace</span>
+          <span class="cta__arrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M5 12h13M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </button>
+
+        <p class="footnote">You can switch anytime.</p>
+      </section>
+    </main>
+
+    <script>
+      const choices = [...document.querySelectorAll(".choice")];
+      const ctaLabel = document.getElementById("cta-label");
+      const labels = {
+        self: "Start practising",
+        org: "Open institution workspace",
+      };
+
+      for (const choice of choices) {
+        choice.addEventListener("click", () => {
+          for (const other of choices) {
+            const active = other === choice;
+            other.classList.toggle("is-active", active);
+            other.setAttribute("aria-pressed", String(active));
+          }
+          ctaLabel.textContent = labels[choice.dataset.choice];
+        });
+      }
+    </script>
+  </body>
+</html>

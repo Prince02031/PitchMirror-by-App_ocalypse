@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Lock,
+  MessageSquare,
   Pause,
   Play,
   RefreshCw,
@@ -34,7 +35,7 @@ import {
 import { api } from "../lib/api";
 import { buildCheatSheetPreview } from "../lib/cheatSheet";
 import { banglaLabel } from "../lib/fillers";
-import { getVideoUrl } from "../lib/recorder";
+import { getVideoBlob, getVideoUrl } from "../lib/recorder";
 import { navigate, reportIdFromPath, useRoute } from "../lib/router";
 import { useStore } from "../lib/store";
 import type { PinType, SessionReport } from "../lib/types";
@@ -46,6 +47,12 @@ function scoreTone(score: number): "good" | "primary" | "bad" {
   if (score >= 75) return "good";
   if (score >= 55) return "primary";
   return "bad";
+}
+
+function tipDate(value: string): string {
+  const normalized = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
 export function ReportScreen() {
@@ -98,6 +105,19 @@ export function ReportScreen() {
   const [bindCode, setBindCode] = useState<string | null>(null);
   const [bindError, setBindError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<"caas" | "sub" | null>(null);
+  const [mentorNote, setMentorNote] = useState("");
+  const [mentorSending, setMentorSending] = useState(false);
+  const [mentorSaved, setMentorSaved] = useState(false);
+  const [learnerOrgId, setLearnerOrgId] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareActive, setShareActive] = useState(false);
+  const [mentorTips, setMentorTips] = useState<
+    Array<{ id: number; tip_text: string; sender_msisdn: string; received_at: string }>
+  >([]);
+  const mentorMode = useMemo(
+    () => new URLSearchParams(window.location.search).get("mentor") === "1",
+    [],
+  );
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const unlocked = Boolean(report && (report.unlocked || subscription.active));
@@ -108,6 +128,10 @@ export function ReportScreen() {
     setTime(0);
     setPlaying(false);
     setLoopPin(null);
+    if (report?.videoUrl) {
+      setVideoUrl(report.videoUrl);
+      return;
+    }
     if (!report?.videoKey) {
       setVideoUrl(null);
       return;
@@ -121,7 +145,7 @@ export function ReportScreen() {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [report?.videoKey]);
+  }, [report?.videoKey, report?.videoUrl]);
 
   useEffect(() => {
     void api.reports().then((response) => {
@@ -514,6 +538,105 @@ export function ReportScreen() {
     );
   };
 
+  useEffect(() => {
+    void api.myOrgs().then((response) => {
+      const membership = response?.memberships?.find((item) => item.role === "org_learner");
+      setLearnerOrgId(membership?.org_id ?? null);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!routeId) return;
+    let cancelled = false;
+    const request = mentorMode
+      ? api.mentorFeedbackForReport(routeId)
+      : api.mentorFeedback();
+    void request.then((response) => {
+      if (cancelled || !response?.feedback) return;
+      setMentorTips(
+        response.feedback
+          .filter((tip) => tip.report_id === routeId)
+          .map((tip) => ({
+            id: tip.id,
+            tip_text: tip.tip_text,
+            sender_msisdn: tip.sender_msisdn,
+            received_at: tip.received_at,
+          })),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [routeId, mentorMode]);
+
+  useEffect(() => {
+    setShareActive(Boolean(report?.sharedCohortId));
+  }, [report?.id, report?.sharedCohortId]);
+
+  const shareWithMentor = async () => {
+    if (!report || !learnerOrgId) return;
+    setShareBusy(true);
+    const shared = await api.shareReport(report.id, "");
+    if (shared?.statusCode !== "S1000") {
+      setShareBusy(false);
+      setToast(shared?.statusDetail ?? "Could not share report.");
+      return;
+    }
+    if (report.videoKey) {
+      const blob = await getVideoBlob(report.videoKey);
+      if (blob) {
+        const uploaded = await api.uploadReportVideo(
+          report.id,
+          blob,
+          report.metrics.recordingDurationSec ?? report.metrics.durationSec,
+        );
+        if (uploaded?.statusCode !== "S1000") {
+          setToast("Report shared. Video upload failed.");
+        }
+      }
+    }
+    setShareBusy(false);
+    setShareActive(true);
+    setToast("Report shared with your mentor.");
+  };
+
+  const revokeShare = async () => {
+    if (!report) return;
+    setShareBusy(true);
+    const response = await api.revokeReportShare(report.id);
+    setShareBusy(false);
+    if (response?.statusCode === "S1000") {
+      setShareActive(false);
+      setToast("Sharing stopped. Mentor access removed.");
+    } else {
+      setToast(response?.statusDetail ?? "Could not stop sharing.");
+    }
+  };
+
+  const sendMentorNote = async () => {
+    if (!report || !mentorNote.trim()) return;
+    const text = mentorNote.trim();
+    setMentorSending(true);
+    const response = await api.sendMentorFeedback(report.id, text);
+    setMentorSending(false);
+    if (response?.statusCode === "S1000") {
+      setMentorTips((current) => [
+        {
+          id: Date.now(),
+          tip_text: text,
+          sender_msisdn: "",
+          received_at: new Date().toISOString(),
+        },
+        ...current,
+      ]);
+      setMentorNote("");
+      setMentorSaved(true);
+      setToast("Mentor feedback saved.");
+    } else {
+      setToast(response?.statusDetail ?? "Could not save mentor feedback.");
+    }
+  };
+
   const dial = 2 * Math.PI * 50;
   const subScores = [
     ...(metrics.visionAvailable !== false
@@ -766,9 +889,12 @@ export function ReportScreen() {
         <Card className="lg:col-span-6">
           <div className="flex items-center justify-between gap-3">
             <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
-              <Play size={18} className="text-primary" /> Local video replay
+              <Play size={18} className="text-primary" />{" "}
+              {report?.videoUrl ? "Shared video replay" : "Local video replay"}
             </h3>
-            <Chip>{Math.round(replayDuration)}s · zero cloud</Chip>
+            <Chip>
+              {Math.round(replayDuration)}s · {report?.videoUrl ? "server copy" : "zero cloud"}
+            </Chip>
           </div>
 
           <div className="group relative mt-3 aspect-video overflow-hidden rounded-xl bg-surface-4 shadow-inner">
@@ -1048,7 +1174,7 @@ export function ReportScreen() {
                 <Sparkles size={18} className="text-primary" /> Say this instead
               </h3>
               <Chip tone={!unlocked ? "neutral" : "good"}>
-                {!unlocked ? "locked" : "via SMS"}
+                {!unlocked ? "locked" : "rewrite"}
               </Chip>
             </div>
             <div className="mt-3 space-y-2">
@@ -1076,8 +1202,19 @@ export function ReportScreen() {
                   <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent">
                     <Check size={12} /> Polished rewrite
                   </p>
-                  <p className="mt-1 text-[12px] font-semibold leading-relaxed text-muted">
-                    Sent by SMS only. Use “Text me the pocket sheet” to receive it.
+                  <p
+                    className={cn(
+                      "mt-1 text-[13px] font-semibold leading-relaxed text-ink",
+                      !analysis.sayThisInstead?.trim() && "italic text-muted",
+                    )}
+                  >
+                    {analysis.sayThisInstead?.trim() ||
+                      "No rewrite generated for this run. Try a longer answer."}
+                  </p>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-soft">
+                    {report?.smsAvailable === false
+                      ? "Rewrite saved in this report"
+                      : "Full pocket sheet available by SMS"}
                   </p>
                 </div>
               ) : null}
@@ -1097,12 +1234,97 @@ export function ReportScreen() {
                   <Unlock size={14} /> Full report unlocked
                   {subscription.active ? " via Weekly Pass" : " via one-time CaaS charge"}
                 </span>
-                <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[12px]">
-                  <Send size={13} /> Text me the pocket sheet
-                </button>
+                {report?.smsAvailable === false ? null : (
+                  <button onClick={resendSms} className="btn-ghost px-3 py-1.5 text-[12px]">
+                    <Send size={13} /> Text me the pocket sheet
+                  </button>
+                )}
               </div>
             )}
           </Card>
+
+          {learnerOrgId && unlocked && !mentorMode ? (
+            <Card>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-serif text-xl text-ink">Share with mentor</h3>
+                <Chip tone={shareActive ? "good" : "neutral"}>
+                  {shareActive ? "shared" : "optional"}
+                </Chip>
+              </div>
+              <p className="mt-1 text-[12px] font-semibold text-muted">
+                Your assigned mentors can view this report, transcript and video.
+              </p>
+              <button
+                onClick={() => void shareWithMentor()}
+                disabled={shareBusy}
+                className="btn-primary mt-3 w-full py-2 text-[12px]"
+              >
+                {shareBusy ? "Sharing…" : shareActive ? "Share again" : "Share report and video"}
+              </button>
+              {shareActive ? (
+                <button
+                  onClick={() => void revokeShare()}
+                  disabled={shareBusy}
+                  className="btn-ghost mt-2 w-full py-2 text-[12px]"
+                >
+                  Stop sharing with mentors
+                </button>
+              ) : null}
+            </Card>
+          ) : null}
+
+          {mentorTips.length > 0 ? (
+            <Card>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
+                  <MessageSquare size={18} className="text-primary" /> Mentor tips
+                </h3>
+                <Chip tone="primary">{mentorTips.length}</Chip>
+              </div>
+              <div className="mt-3 space-y-2">
+                {mentorTips.map((tip) => (
+                  <div key={tip.id} className="rounded-lg bg-surface-2/70 p-3">
+                    <p className="text-[13px] font-semibold leading-relaxed text-ink">
+                      {tip.tip_text}
+                    </p>
+                    <p className="mt-1 text-[10px] uppercase tracking-wider text-soft">
+                      Assigned mentor
+                      {tipDate(tip.received_at) ? ` · ${tipDate(tip.received_at)}` : ""}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
+          {mentorMode ? (
+            <Card>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-serif text-xl text-ink">Mentor note</h3>
+                <Chip tone={mentorSaved ? "good" : "neutral"}>
+                  {mentorSaved ? "saved" : "private to learner"}
+                </Chip>
+              </div>
+              <p className="mt-1 text-[12px] font-semibold text-muted">
+                Visible on this learner’s report.
+              </p>
+              <textarea
+                value={mentorNote}
+                onChange={(event) => setMentorNote(event.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder="One specific change for the next run…"
+                className="input mt-3 resize-none text-[13px]"
+              />
+              <button
+                onClick={() => void sendMentorNote()}
+                disabled={mentorSending || !mentorNote.trim()}
+                className="btn-primary mt-2 w-full py-2 text-[12px]"
+              >
+                {mentorSending ? "Saving…" : "Send feedback"}
+              </button>
+            </Card>
+          ) : null}
 
           {analysis.ieltsBand ? (
             <Card>

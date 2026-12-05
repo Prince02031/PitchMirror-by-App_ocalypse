@@ -5,6 +5,8 @@
  * Node 20.12+ loads .env natively; no dotenv dependency needed.
  * A missing .env is fine in production, where the host injects variables.
  */
+import { resolve } from "node:path";
+
 try {
   process.loadEnvFile();
 } catch {
@@ -72,6 +74,12 @@ export const config = {
   openrouterSiteUrl: process.env.OPENROUTER_SITE_URL ?? "http://localhost:5173",
   openrouterAppName: process.env.OPENROUTER_APP_NAME ?? "PitchMirror",
   simulatorEnabled: applinkMode !== "live" && simulatorFlag,
+  videoDir: resolve(process.env.VIDEO_DIR ?? resolve(process.cwd(), "data", "videos")),
+  videoRetentionDays: (() => {
+    const days = Number(process.env.VIDEO_RETENTION_DAYS ?? 90);
+    return Number.isFinite(days) && days > 0 ? days : 90;
+  })(),
+  firebaseProjectId: process.env.FIREBASE_PROJECT_ID ?? "",
   endpoints,
 } as const;
 

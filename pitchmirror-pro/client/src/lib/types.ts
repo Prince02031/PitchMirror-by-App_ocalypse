@@ -141,6 +141,9 @@ export interface SessionReport {
   createdAt: number;
   unlocked: boolean;
   videoKey?: string;
+  videoUrl?: string;
+  smsAvailable?: boolean;
+  sharedCohortId?: string | null;
   metrics: VisionMetrics;
   analysis: ReportAnalysis;
 }

@@ -11,7 +11,13 @@ const NAV = [
   { path: "/simulator", label: "Simulator", icon: Smartphone },
 ];
 
-export function AppShell({ children }: { children: ReactNode }): ReactNode {
+export function AppShell({
+  children,
+  showNav = true,
+}: {
+  children: ReactNode;
+  showNav?: boolean;
+}): ReactNode {
   const path = useRoute();
   const simulatorEnabled = useStore((state) => state.simulatorEnabled);
   const items = simulatorEnabled === true ? NAV : NAV.filter((item) => item.path !== "/simulator");
@@ -30,7 +36,14 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <div className="pointer-events-none absolute -top-24 left-1/2 -z-10 h-96 w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-r from-primary-soft/40 via-accent-soft/25 to-surface-3 blur-3xl" />
 
-      <header className="sticky top-0 z-40 border-b border-line/30 bg-surface/80 backdrop-blur-xl">
+      <header
+        className={cn(
+          "sticky top-0 z-40",
+          showNav
+            ? "border-b border-line/30 bg-surface/80 backdrop-blur-xl"
+            : "border-b-0 bg-transparent",
+        )}
+      >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-8">
           <button
             className="flex items-center gap-2.5 text-left"
@@ -46,58 +59,64 @@ export function AppShell({ children }: { children: ReactNode }): ReactNode {
           </button>
 
           <nav className="no-scrollbar hidden items-center gap-1 overflow-x-auto md:flex">
+            {showNav
+              ? items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = active(item.path);
+                  return (
+                    <button
+                      key={item.path}
+                      onClick={(event) => goToTab(item.path, event)}
+                      className={cn(
+                        "nav-button",
+                        isActive
+                          ? "nav-button--active"
+                          : "text-muted",
+                      )}
+                    >
+                      <Icon size={15} />
+                      {item.label}
+                    </button>
+                  );
+                })
+              : null}
+          </nav>
+
+          <div className="flex items-center gap-3">
+            {showNav ? (
+              <button
+                className="rounded-full bg-primary p-2 text-white shadow md:hidden"
+                onClick={() => navigate("/practice")}
+                aria-label="Start practice"
+              >
+                <Video size={17} />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {showNav ? (
+          <div className="no-scrollbar flex w-full gap-1 border-t border-line/20 px-3 py-2 md:hidden">
             {items.map((item) => {
               const Icon = item.icon;
-              const isActive = active(item.path);
               return (
                 <button
                   key={item.path}
                   onClick={(event) => goToTab(item.path, event)}
                   className={cn(
-                    "nav-button",
-                    isActive
+                    "nav-button nav-button--mobile",
+                    active(item.path)
                       ? "nav-button--active"
                       : "text-muted",
                   )}
                 >
-                  <Icon size={15} />
+                  <Icon size={13} />
                   {item.label}
                 </button>
               );
             })}
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <button
-              className="rounded-full bg-primary p-2 text-white shadow md:hidden"
-              onClick={() => navigate("/practice")}
-              aria-label="Start practice"
-            >
-              <Video size={17} />
-            </button>
           </div>
-        </div>
-
-        <div className="no-scrollbar flex w-full gap-1 border-t border-line/20 px-3 py-2 md:hidden">
-          {items.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.path}
-                onClick={(event) => goToTab(item.path, event)}
-                className={cn(
-                  "nav-button nav-button--mobile",
-                  active(item.path)
-                    ? "nav-button--active"
-                    : "text-muted",
-                )}
-              >
-                <Icon size={13} />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+        ) : null}
       </header>
 
       <main className="mx-auto min-w-0 w-full max-w-7xl flex-1 px-4 py-6 lg:px-8 lg:py-8">{children}</main>

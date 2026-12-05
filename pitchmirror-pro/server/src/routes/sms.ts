@@ -6,6 +6,7 @@ import { db, logSms, logWebhook, subscriptionActive, type ReportRow } from "../d
 import { buildCheatSheetMessage, type CheatSheetReport } from "../cheatSheet.js";
 import { polishTranscript } from "../ai/polish.js";
 import { isFaithful } from "../ai/fidelity.js";
+import { hasOrgLearnerAccess } from "../orgAccess.js";
 
 export const smsRouter = Router();
 
@@ -72,7 +73,7 @@ smsRouter.post("/cheat-sheet", withUser, async (req, res) => {
   }
   const report = {
     ...(JSON.parse(row.report_json) as CheatSheetReport),
-    unlocked: row.unlocked === 1 || subscriptionActive(user),
+    unlocked: row.unlocked === 1 || subscriptionActive(user) || hasOrgLearnerAccess(user.id),
   } as CheatSheetReport;
 
   const transcript = String(report.analysis?.transcript ?? "").trim();

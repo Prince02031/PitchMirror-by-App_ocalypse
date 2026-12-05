@@ -3,6 +3,8 @@ import { withUser, type AuthedRequest } from "../auth.js";
 import { buildAnalysis } from "../analysis.js";
 import type { Mode, ReportAnalysis, TimelinePin, VisionMetrics } from "../analysisHelpers.js";
 import { db, randomId, subscriptionActive, type ReportRow } from "../db/index.js";
+import { deleteVideoForReport } from "./video.js";
+import { canViewReport, hasOrgLearnerAccess } from "../orgAccess.js";
 export const sessionsRouter = Router();
 
 const MODES: Mode[] = ["job", "ielts", "pitch", "custom"];
@@ -35,6 +37,17 @@ function serialiseReport(row: ReportRow, unlocked: boolean): Record<string, unkn
         ? (parsed.analysis as Record<string, unknown>)
         : redactLockedAnalysis(parsed.analysis as Record<string, unknown>)
       : parsed.analysis;
+  const video = db
+    .prepare("SELECT 1 FROM video_assets WHERE report_id = ? AND deleted_at IS NULL")
+    .get(row.id);
+  const share = db
+    .prepare(
+      "SELECT cohort_id FROM report_shares WHERE report_id = ? AND revoked_at IS NULL",
+    )
+    .get(row.id) as { cohort_id: string | null } | undefined;
+  const owner = db.prepare("SELECT msisdn FROM users WHERE id = ?").get(row.user_id) as
+    | { msisdn: string }
+    | undefined;
   return {
     ...parsed,
     id: row.id,
@@ -44,6 +57,9 @@ function serialiseReport(row: ReportRow, unlocked: boolean): Record<string, unkn
     analysis,
     createdAt: new Date(row.created_at.replace(" ", "T") + "Z").getTime(),
     videoKey: undefined,
+    smsAvailable: Boolean(owner && /^tel:8801[3-9]\d{8}$/.test(owner.msisdn)),
+    ...(video ? { videoUrl: `/api/reports/${row.id}/video` } : {}),
+    ...(share ? { sharedCohortId: share.cohort_id } : {}),
   };
 }
 
@@ -104,7 +120,7 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
     shareCode,
   );
 
-  const isUnlocked = subscriptionActive(user);
+  const isUnlocked = subscriptionActive(user) || hasOrgLearnerAccess(user.id);
   res.json({
     statusCode: "S1000",
     report: {
@@ -129,7 +145,7 @@ sessionsRouter.get("/reports", withUser, (req, res) => {
       return true;
     }
   });
-  const active = subscriptionActive(user);
+  const active = subscriptionActive(user) || hasOrgLearnerAccess(user.id);
   res.json({
     statusCode: "S1000",
     reports: rowsInCurrentArenas.map((row) => serialiseReport(row, Boolean(row.unlocked) || active)),
@@ -141,7 +157,9 @@ sessionsRouter.get("/reports/:id", withUser, (req, res) => {
   const row = db.prepare("SELECT * FROM reports WHERE id = ?").get(req.params.id) as
     | ReportRow
     | undefined;
-  if (!row || row.user_id !== user.id) {
+  const owner = Boolean(row && row.user_id === user.id);
+  const mentor = Boolean(row && !owner && canViewReport(user.id, row.id));
+  if (!row || (!owner && !mentor)) {
     res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
     return;
   }
@@ -155,7 +173,9 @@ sessionsRouter.get("/reports/:id", withUser, (req, res) => {
     res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
     return;
   }
-  const unlocked = Boolean(row.unlocked) || subscriptionActive(user);
+  const unlocked = mentor
+    ? true
+    : Boolean(row.unlocked) || subscriptionActive(user) || hasOrgLearnerAccess(user.id);
   res.json({ statusCode: "S1000", report: serialiseReport(row, unlocked) });
 });
 
@@ -171,6 +191,9 @@ sessionsRouter.delete("/reports/:id", withUser, (req, res) => {
   // Keep the ledger immutable: unlink transactions and drop dependent feedback first.
   db.prepare("UPDATE transactions SET report_id = NULL WHERE report_id = ?").run(row.id);
   db.prepare("DELETE FROM mentor_feedback WHERE report_id = ?").run(row.id);
+  db.prepare("DELETE FROM mentor_views WHERE report_id = ?").run(row.id);
+  db.prepare("DELETE FROM report_shares WHERE report_id = ?").run(row.id);
+  deleteVideoForReport(row.id);
   db.prepare("DELETE FROM reports WHERE id = ? AND user_id = ?").run(row.id, user.id);
   db.prepare(
     "DELETE FROM sessions WHERE id = ? AND NOT EXISTS (SELECT 1 FROM reports WHERE session_id = ?)",
@@ -195,6 +218,21 @@ sessionsRouter.post("/sessions/:id/schedule", withUser, (req, res) => {
 
 sessionsRouter.get("/mentor-feedback", withUser, (req, res) => {
   const user = (req as AuthedRequest).user;
+  const reportId =
+    typeof req.query.reportId === "string" ? req.query.reportId.trim() : "";
+  if (reportId) {
+    if (!canViewReport(user.id, reportId)) {
+      res.status(404).json({ statusCode: "E1315", statusDetail: "Report not found." });
+      return;
+    }
+    const rows = db
+      .prepare(
+        "SELECT * FROM mentor_feedback WHERE report_id = ? ORDER BY received_at DESC LIMIT 20",
+      )
+      .all(reportId);
+    res.json({ statusCode: "S1000", feedback: rows });
+    return;
+  }
   const shareCode =
     typeof req.query.code === "string" ? req.query.code.trim().toUpperCase() : "";
   if (shareCode) {

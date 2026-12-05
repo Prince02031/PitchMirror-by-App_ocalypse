@@ -1,8 +1,9 @@
 import { Router } from "express";
+import jwt from "jsonwebtoken";
 import { config } from "../config.js";
 import { applink } from "../applink/client.js";
-import { issueSession } from "../auth.js";
-import { db, ensureUser, logWebhook } from "../db/index.js";
+import { issueSession, withSession, type AuthedRequest } from "../auth.js";
+import { db, ensureFirebaseUser, ensureUser, logWebhook } from "../db/index.js";
 
 export const authRouter = Router();
 
@@ -14,6 +15,79 @@ interface OtpRow {
 }
 
 const TEL = /^tel:8801[3-9]\d{8}$/;
+
+const FIREBASE_CERTS_URL =
+  "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+let certCache: { fetchedAt: number; certs: Record<string, string> } | null = null;
+
+async function firebaseCerts(): Promise<Record<string, string>> {
+  if (certCache && Date.now() - certCache.fetchedAt < 60 * 60 * 1000) {
+    return certCache.certs;
+  }
+  const response = await fetch(FIREBASE_CERTS_URL);
+  if (!response.ok) throw new Error("Could not load Firebase signing certificates.");
+  const certs = (await response.json()) as Record<string, string>;
+  certCache = { fetchedAt: Date.now(), certs };
+  return certs;
+}
+
+authRouter.post("/firebase", async (req, res) => {
+  if (!config.firebaseProjectId) {
+    res.status(503).json({
+      statusCode: "E1309",
+      statusDetail: "Firebase institution login is not configured.",
+    });
+    return;
+  }
+  const idToken = String(req.body?.idToken ?? "");
+  if (!idToken) {
+    res.json({ statusCode: "E1312", statusDetail: "Firebase ID token is required." });
+    return;
+  }
+  try {
+    const decoded = jwt.decode(idToken, { complete: true }) as {
+      header?: { kid?: string };
+    } | null;
+    const kid = decoded?.header?.kid;
+    if (!kid) throw new Error("Missing token key id.");
+    const certs = await firebaseCerts();
+    const cert = certs[kid];
+    if (!cert) throw new Error("Unknown token key.");
+    const payload = jwt.verify(idToken, cert, {
+      algorithms: ["RS256"],
+      audience: config.firebaseProjectId,
+      issuer: `https://securetoken.google.com/${config.firebaseProjectId}`,
+    }) as jwt.JwtPayload;
+
+    const uid = typeof payload.sub === "string" ? payload.sub : "";
+    const email = typeof payload.email === "string" ? payload.email : null;
+    const provider = (payload.firebase as { sign_in_provider?: string } | undefined)
+      ?.sign_in_provider;
+    if (
+      !uid ||
+      !email ||
+      payload.email_verified !== true ||
+      !["google.com", "emailLink", "password"].includes(provider ?? "")
+    ) {
+      res.json({
+        statusCode: "E1314",
+        statusDetail: "Use a verified Google or email-link account.",
+      });
+      return;
+    }
+
+    const user = ensureFirebaseUser(uid, email);
+    issueSession(res, user);
+    logWebhook("auth", "in", { provider }, "S1000");
+    res.json({
+      statusCode: "S1000",
+      statusDetail: "Success",
+      subscriptionStatus: user.sub_status,
+    });
+  } catch {
+    res.json({ statusCode: "E1314", statusDetail: "Invalid or expired Firebase token." });
+  }
+});
 
 authRouter.post("/otp/request", async (req, res) => {
   const msisdn = String(req.body?.msisdn ?? "");
@@ -94,6 +168,19 @@ authRouter.post("/otp/verify", async (req, res) => {
   issueSession(res, user);
   logWebhook("otp", "in", { msisdn, status: "verified" }, "S1000");
   res.json({ statusCode: "S1000", statusDetail: "Success", subscriptionStatus: user.sub_status });
+});
+
+authRouter.get("/me", withSession, (req, res) => {
+  const user = (req as AuthedRequest).user;
+  res.json({
+    statusCode: "S1000",
+    user: {
+      id: user.id,
+      msisdn: user.msisdn,
+      email: user.email ?? null,
+      firebase: Boolean(user.firebase_uid),
+    },
+  });
 });
 
 authRouter.post("/logout", (_req, res) => {

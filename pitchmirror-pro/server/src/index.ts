@@ -9,6 +9,8 @@ import { billingRouter } from "./routes/billing.js";
 import { smsRouter } from "./routes/sms.js";
 import { cohortsRouter } from "./routes/cohorts.js";
 import { simulatorRouter } from "./routes/simulator.js";
+import { videoRouter, startVideoRetention } from "./routes/video.js";
+import { orgRouter } from "./routes/orgs.js";
 import { aiRouter } from "./routes/ai.js";
 import { webhooksRouter } from "./webhooks/applink.js";
 
@@ -57,6 +59,8 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/sessions", sessionsRouter);
 app.use("/api", sessionsRouter);
+app.use("/api", videoRouter);
+app.use("/api", orgRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/sms", smsRouter);
 app.use("/api/cohorts", cohortsRouter);
@@ -79,6 +83,7 @@ app.use((_req, res) => {
 });
 
 startJobs();
+startVideoRetention();
 
 app.listen(config.port, () => {
   console.log(`PitchMirror API on :${config.port} (mode: ${config.mode})`);

@@ -54,3 +54,26 @@ export function withUser(req: Request, res: Response, next: NextFunction): void 
   (req as AuthedRequest).user = user ?? fallback;
   next();
 }
+
+/** Requires a real session in every mode; no demo fallback. */
+export function withSession(req: Request, res: Response, next: NextFunction): void {
+  const token = readToken(req);
+  let user: UserRow | undefined;
+  if (token) {
+    try {
+      const payload = jwt.verify(token, config.jwtSecret) as { uid?: number };
+      if (payload.uid) user = userById(payload.uid);
+    } catch {
+      /* expired or invalid */
+    }
+  }
+  if (!user) {
+    res.status(401).json({
+      statusCode: "E1313",
+      statusDetail: "Authentication required.",
+    });
+    return;
+  }
+  (req as AuthedRequest).user = user;
+  next();
+}

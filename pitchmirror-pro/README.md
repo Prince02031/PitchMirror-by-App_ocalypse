@@ -5,7 +5,8 @@
 **Speak with poise. Get honest feedback.**
 
 Bangladesh's privacy-first AI interview and IELTS speaking coach —
-carrier-billed on Banglalink, with video that never leaves your device.
+carrier-billed on Banglalink for individuals, with institution cohorts and
+private mentor review for teams.
 
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white&style=flat-square)](https://www.typescriptlang.org)
@@ -50,8 +51,8 @@ Career centres and HR teams still screen spoken English by hand.
 PitchMirror fixes all three:
 
 - **On-device vision** — MediaPipe Holistic runs in the browser at ~8 FPS. Webcam video is
-  recorded into IndexedDB and never uploaded. Only a compact audio clip and vision telemetry
-  are analysed.
+  recorded into IndexedDB; it is uploaded only when an institution learner chooses to share a
+  report with an assigned mentor. Only a compact audio clip and vision telemetry are analysed.
 - **Objective report** — readiness score, gaze/posture, WPM, filler estimates, pause timeline,
   a polished rewrite, and two likely follow-up questions.
 - **Carrier billing** — BDT 5 per report through AppLink CaaS, or BDT 15/week unlimited.
@@ -98,7 +99,8 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
   (478 face, 33 pose, 2×21 hand landmarks), 3-second calibration, gaze/posture/gesture
   events, WebAudio RMS for WPM and pause detection.
 - **Local video** — MediaRecorder (MIME feature-detected) writes to IndexedDB; the report
-  screen replays it with clickable timeline pins.
+  screen replays it with clickable timeline pins. Institution learners can share the report
+  and a private server copy of the video with assigned mentors.
 - **Server-side persistence** — SQLite stores users, sessions, reports, transactions,
   cohorts, consent, SMS and webhook logs.
 - **Two-step CaaS** — debit inserts the ledger row before the call, returns `P1003` and a
@@ -115,6 +117,13 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
 - **Judge simulator** — sandbox charges settle in a separate ledger (`simulated = 1`) and
   never touch real money. The MO composer posts a carrier-shaped SMS payload to
   `/api/applink/sms/receive`, so `PM FEEDBACK`, `PM TIPS`, and `STOP` exercise the real handler.
+- **Institution mode** — one role-based app with admins, mentors and learners. The landing page
+  switches between **For myself** and **For my institution** tabs. Admins create an institution,
+  generate learner or mentor invite codes, and see people plus shared-report counts. One default
+  cohort is handled automatically. Mentors see shared reports and can open the full report:
+  transcript, metrics, STAR, IELTS review, mentor tips and video. Learners choose when to share
+  and can revoke access. Video is private server disk with authenticated HTTP Range streaming,
+  a 150 MB limit and automatic expiry after 90 days (configurable).
 
 ---
 
@@ -256,7 +265,7 @@ cd ../server && npm run build   # TypeScript output in server/dist
 4. **Report** — free preview. At unlock, if the SIM is not bound, a one-time OTP binding appears
    inside the payment modal, then the CaaS OTP unlocks the report (or choose the weekly pass).
 5. **Replay** — local video is attached to the report; click timeline pins to jump.
-6. **Progress** — start/stop the weekly pass, edit the target date, copy the share code.
+6. **Progress** — start/stop the weekly pass and edit the interview target date.
 7. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
 8. **Simulator** — trigger OTP SMS, a CaaS debit, send an MO SMS into the inbound webhook,
    and inspect webhook payloads. Hidden when `APPLINK_MODE=live`.
@@ -287,13 +296,15 @@ reload, and allow. Edge: `edge://settings/content/camera`.
 `http://localhost` or `https://` (a LAN IP over HTTP fails). Use **Use microphone only** to
 continue without video: timers, transcript and delivery metrics still work.
 
-Video stays in IndexedDB on the same browser profile. Server-fetched reports never carry video.
+Video stays in IndexedDB on the same browser profile for individual reports. When an
+institution learner shares a report with an assigned mentor, a private server copy is uploaded
+and mentors can stream it until access is revoked or the video expires.
 
 ---
 
 ## Configuration
 
-All variables live in `server/.env`.
+All server variables live in `server/.env`. Firebase web config lives in `client/.env`.
 
 | Variable | Required | Example | Meaning |
 |---|---|---|---|
@@ -313,6 +324,9 @@ All variables live in `server/.env`.
 | `APPLINK_CAAS_OTP_VERIFY_URL` | live only | `…/caas/otp/verify` | |
 | `APPLINK_CAAS_BALANCE_URL` | optional | `…/caas/get/balance` | Confirm provisioning first |
 | `SIMULATOR_ENABLED` | no | `true` | Enables judge simulator routes in mock/simulator mode; always off in `live` |
+| `FIREBASE_PROJECT_ID` | optional | `pitchmirror-prod` | Verifies Firebase ID tokens for institution staff |
+| `VIDEO_DIR` | no | `server/data/videos` | Private disk root for shared report video |
+| `VIDEO_RETENTION_DAYS` | no | `90` | Deletes shared video after this many days |
 | `DB_PATH` | no | `data/pitchmirror.db` | SQLite file |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | no | — | Reserved; local analysis is used today |
 | `OPENROUTER_API_KEY` | optional | `sk-or-...` | Enables AI question generation |
@@ -320,6 +334,26 @@ All variables live in `server/.env`.
 | `OPENROUTER_MODELS` | optional | `nvidia/nemotron-3.5-super-vl:free,...` | Ordered free-model fallback chain |
 
 Startup refuses to boot with missing credentials or with only one of the two CaaS URLs.
+
+### Firebase institution login
+
+1. Create a Firebase project and add a web app.
+2. Enable **Google** and **Email link (passwordless sign-in)** providers.
+3. Add `localhost` and the production domain to **Authentication → Settings → Authorized domains**.
+4. Put the web config in `client/.env`:
+   ```text
+   VITE_FIREBASE_API_KEY=...
+   VITE_FIREBASE_AUTH_DOMAIN=...
+   VITE_FIREBASE_PROJECT_ID=...
+   VITE_FIREBASE_APP_ID=...
+   VITE_FIREBASE_MESSAGING_SENDER_ID=...
+   ```
+5. Put the same project id in `server/.env` as `FIREBASE_PROJECT_ID`.
+6. Restart both dev servers.
+
+The institution sign-in card then shows Google and email-link options. Without this config,
+institution sign-in is unavailable; individual phone OTP is unaffected. Firebase users get a
+`firebase:<uid>` placeholder in the phone column; member lists show their email instead.
 
 ---
 
@@ -486,14 +520,19 @@ URLs registered in the Applink portal, and the egress IP added to *Allowed Host 
 - **Browser transcript** needs Chrome or Edge; Safari/Firefox fall back to delivery-only metrics.
 - **Live Applink mode is untested** because it needs real provisioning. The code paths exist
   and follow the published contract.
-- **Video stays in the browser.** Server-fetched reports carry no video; replay works for
-  runs recorded in the same browser profile.
+- **Video is local by default.** Individual reports keep video in the browser. Institution
+  learners upload a private server copy only when they share a report with a mentor.
+- **Institution login supports Firebase.** Google and email-link sign-in are active when the
+  Firebase config is set. Phone OTP stays individual-only. Email-link tokens are verified on the
+  server before a session is issued.
+- **Seat plans are manual and hidden.** Seats and billing email stay in the backend; the
+  minimal institution UI does not expose plan editing.
 - **Demo seed data** (3 reports, 1 cohort, 5 candidates) is included. Clear `localStorage`
   and `server/data/pitchmirror.db` for a pristine start.
 - **No app test suite yet** — typecheck/build plus manual and scripted e2e only.
 
-Roadmap: optional Groq/Gemini free-tier refinement · Vitest/Supertest · Redis-backed queue
-store · Caddy/VPS deployment script · real cohort leaderboard aggregation from reports.
+Roadmap: R2/S3 storage adapter · Vitest/Supertest · Redis-backed
+queue store · Caddy/VPS deployment script · real cohort leaderboard aggregation from reports.
 
 ---
 

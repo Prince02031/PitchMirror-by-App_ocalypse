@@ -85,6 +85,24 @@ export const api = {
     });
   },
 
+  firebaseLogin(idToken: string) {
+    return call<ApplinkResponse>("/api/auth/firebase", {
+      method: "POST",
+      body: JSON.stringify({ idToken }),
+    });
+  },
+
+  logout() {
+    return call<ApplinkResponse>("/api/auth/logout", { method: "POST" });
+  },
+
+  me() {
+    return call<{
+      statusCode: string;
+      user?: { id: number; msisdn: string; email: string | null; firebase: boolean };
+    }>("/api/auth/me");
+  },
+
   analyze(payload: {
     mode: string;
     prompt: string;
@@ -130,6 +148,26 @@ export const api = {
       },
       { timeoutMs: 22000 },
     );
+  },
+
+  uploadReportVideo(reportId: string, blob: Blob, durationSec?: number) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120000);
+    const form = new FormData();
+    form.append("video", blob, `report-${reportId}.webm`);
+    if (durationSec) form.append("durationSec", String(Math.round(durationSec)));
+    return fetch(`/api/reports/${reportId}/video`, {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const text = await response.text();
+        return text ? (JSON.parse(text) as ApplinkResponse & { video?: { url: string } }) : null;
+      })
+      .catch(() => null)
+      .finally(() => clearTimeout(timer));
   },
 
   polishTranscript(payload: { transcript: string; mode: string; prompt: string }) {
@@ -211,6 +249,19 @@ export const api = {
     }>(`/api/mentor-feedback${query}`);
   },
 
+  mentorFeedbackForReport(reportId: string) {
+    return call<{
+      statusCode: string;
+      feedback: Array<{
+        id: number;
+        report_id: string;
+        sender_msisdn: string;
+        tip_text: string;
+        received_at: string;
+      }>;
+    }>(`/api/mentor-feedback?reportId=${encodeURIComponent(reportId)}`);
+  },
+
   scheduleSession(sessionId: string, scheduledInterviewAt: string) {
     return call<ApplinkResponse>(`/api/sessions/${sessionId}/schedule`, {
       method: "POST",
@@ -267,6 +318,218 @@ export const api = {
     return call<{ statusCode: string; candidates: Array<Record<string, unknown>> }>(
       `/api/cohorts/${id}/leaderboard`,
     );
+  },
+
+  myOrgs() {
+    return call<{
+      statusCode: string;
+      memberships: Array<{ org_id: string; role: string; status: string; name: string }>;
+    }>("/api/orgs/mine");
+  },
+
+  createOrg(input: { name: string; type?: string; contactEmail?: string }) {
+    return call<ApplinkResponse & { org?: { id: string; name: string; role: string } }>("/api/orgs", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  orgCohorts(orgId: string) {
+    return call<{ statusCode: string; cohorts: Array<Record<string, unknown>> }>(
+      `/api/orgs/${orgId}/cohorts`,
+    );
+  },
+
+  createOrgCohort(
+    orgId: string,
+    input: { name: string; track: string; prompt?: string; deadline?: string },
+  ) {
+    return call<ApplinkResponse & { cohort?: { id: string; name: string; track: string } }>(
+      `/api/orgs/${orgId}/cohorts`,
+      { method: "POST", body: JSON.stringify(input) },
+    );
+  },
+
+  addCohortLearner(orgId: string, cohortId: string, msisdn: string) {
+    return call<ApplinkResponse>(`/api/orgs/${orgId}/cohorts/${cohortId}/learners`, {
+      method: "POST",
+      body: JSON.stringify({ msisdn }),
+    });
+  },
+
+  addCohortMentor(orgId: string, cohortId: string, msisdn: string) {
+    return call<ApplinkResponse>(`/api/orgs/${orgId}/cohorts/${cohortId}/mentors`, {
+      method: "POST",
+      body: JSON.stringify({ msisdn }),
+    });
+  },
+
+  orgOverview(orgId: string) {
+    return call<{
+      statusCode: string;
+      overview?: {
+        members: Array<{ role: string; n: number }>;
+        sharedReports: number;
+        averageReadiness: number | null;
+      };
+    }>(`/api/orgs/${orgId}/overview`);
+  },
+
+  orgMembers(orgId: string) {
+    return call<{
+      statusCode: string;
+      members: Array<{
+        user_id: number;
+        role: string;
+        status: string;
+        created_at: string;
+        msisdn: string;
+        email: string | null;
+        display: string;
+        self: boolean;
+      }>;
+    }>(`/api/orgs/${orgId}/members`);
+  },
+
+  removeOrgMember(orgId: string, userId: number) {
+    return call<ApplinkResponse>(`/api/orgs/${orgId}/members/${userId}`, {
+      method: "DELETE",
+    });
+  },
+
+  createOrgInvite(
+    orgId: string,
+    input: { role: string; email?: string; cohortId?: string },
+  ) {
+    return call<
+      ApplinkResponse & {
+        invite?: {
+          id: string;
+          code: string;
+          role: string;
+          email: string;
+          cohortId: string | null;
+          expiresAt: string;
+        };
+      }
+    >(`/api/orgs/${orgId}/invites`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  orgInvites(orgId: string) {
+    return call<{
+      statusCode: string;
+      invites: Array<{
+        id: string;
+        email: string;
+        role: string;
+        code: string;
+        cohort_id: string | null;
+        expires_at: string | null;
+        accepted_at: string | null;
+        created_at: string;
+      }>;
+    }>(`/api/orgs/${orgId}/invites`);
+  },
+
+  revokeOrgInvite(orgId: string, inviteId: string) {
+    return call<ApplinkResponse>(`/api/orgs/${orgId}/invites/${inviteId}`, {
+      method: "DELETE",
+    });
+  },
+
+  acceptOrgInvite(code: string) {
+    return call<ApplinkResponse & { org?: { id: string; name: string; role: string } }>(
+      "/api/orgs/invites/accept",
+      { method: "POST", body: JSON.stringify({ code }) },
+    );
+  },
+
+  cohortDetail(orgId: string, cohortId: string) {
+    return call<{
+      statusCode: string;
+      cohort?: Record<string, unknown>;
+      learners?: Array<{
+        id: number;
+        msisdn: string;
+        email: string | null;
+        display: string;
+        shared_reports: number;
+        last_report_at: string | null;
+        last_readiness: number | null;
+        mentor_views: number;
+      }>;
+      mentors?: Array<{ id: number; msisdn: string; email: string | null; display: string }>;
+      stats?: { sharedReports: number; averageReadiness: number | null };
+    }>(`/api/orgs/${orgId}/cohorts/${cohortId}/detail`);
+  },
+
+  orgBilling(orgId: string) {
+    return call<{
+      statusCode: string;
+      statusDetail?: string;
+      billing?: {
+        plan: string;
+        seats: number;
+        used: number;
+        billingEmail: string | null;
+        renewalDate: string | null;
+      };
+    }>(`/api/orgs/${orgId}/billing`);
+  },
+
+  updateOrgBilling(
+    orgId: string,
+    input: { plan?: string; seats?: number; billingEmail?: string; renewalDate?: string },
+  ) {
+    return call<{
+      statusCode: string;
+      statusDetail?: string;
+      billing?: {
+        plan: string;
+        seats: number;
+        used: number;
+        billingEmail: string | null;
+        renewalDate: string | null;
+      };
+    }>(`/api/orgs/${orgId}/billing`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  },
+
+  shareReport(reportId: string, cohortId: string) {
+    return call<ApplinkResponse & { share?: Record<string, unknown> }>(
+      `/api/reports/${reportId}/share`,
+      { method: "POST", body: JSON.stringify({ cohortId }) },
+    );
+  },
+
+  revokeReportShare(reportId: string) {
+    return call<ApplinkResponse>(`/api/reports/${reportId}/share`, { method: "DELETE" });
+  },
+
+  mentorReports() {
+    return call<{
+      statusCode: string;
+      reports: Array<{
+        id: string;
+        user_id: number;
+        readiness_score: number | null;
+        created_at: string;
+        cohort_id: string;
+        cohort_name: string;
+      }>;
+    }>("/api/org/mentor/reports");
+  },
+
+  sendMentorFeedback(reportId: string, text: string, questionId?: string) {
+    return call<ApplinkResponse>(`/api/org/mentor/reports/${reportId}/feedback`, {
+      method: "POST",
+      body: JSON.stringify({ text, questionId }),
+    });
   },
 
   simulatorCharge(amountBdt: number) {

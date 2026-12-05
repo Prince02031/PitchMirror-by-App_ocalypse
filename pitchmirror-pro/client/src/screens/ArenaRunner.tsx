@@ -799,7 +799,7 @@ export function ArenaRunner({ arena }: Props) {
     }
     cleanupMedia();
     streamRef.current?.getTracks().forEach((track) => track.stop());
-    navigate("/");
+    navigate("/?workspace=self");
   };
 
   const renderRubric = (rubric: RubricDimension[]) => (
@@ -822,7 +822,7 @@ export function ArenaRunner({ arena }: Props) {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <button onClick={() => navigate("/")} className="btn-ghost h-8 w-8 p-0" aria-label="Back home">
+            <button onClick={() => navigate("/?workspace=self")} className="btn-ghost h-8 w-8 p-0" aria-label="Back home">
               <ArrowLeft size={16} />
             </button>
             <Chip tone="primary">
@@ -956,7 +956,7 @@ export function ArenaRunner({ arena }: Props) {
             >
               Change question source
             </button>
-            <button onClick={() => navigate("/")} className={GLASS_PILL}>
+            <button onClick={() => navigate("/?workspace=self")} className={GLASS_PILL}>
               Switch arena
             </button>
           </div>
