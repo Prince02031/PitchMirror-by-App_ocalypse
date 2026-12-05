@@ -1,19 +1,47 @@
+# Local secrets and environment overrides
 .env
 .env.*
 !.env.example
-.applink/
 *.pem
 *.key
+
+# Banglalink AppLink skill checkout
+.applink/
+
+# Dependencies and builds
 node_modules/
 dist/
+build/
+*.tsbuildinfo
+.vite/
+.cache/
+
+# Test and coverage output
+coverage/
+test-results/
+playwright-report/
+
+# Local runtime data: SQLite, uploads, private shared video
 data/
+uploads/
+
+# Database side files
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+
+# Logs and temp files
+*.log
+*.tmp
+*.bak
+
+# Python tooling used by docs scripts
 __pycache__/
 *.pyc
+
+# OS and editor files
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
-*.log

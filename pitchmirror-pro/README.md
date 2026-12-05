@@ -5,7 +5,7 @@
 **Speak with poise. Get honest feedback.**
 
 Bangladesh's privacy-first AI interview and IELTS speaking coach —
-carrier-billed on Banglalink for individuals, with institution cohorts and
+carrier-billed on Banglalink for individuals, with institution workspaces and
 private mentor review for teams.
 
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev)
@@ -62,7 +62,7 @@ PitchMirror fixes all three:
 |---|---|---|
 | University students / fresh grads | BDT 5 per report | CaaS |
 | IELTS candidates | BDT 15 / week | Subscription |
-| Career centres / institutes | BDT 5,000–15,000 / month | B2B2C cohort dashboard |
+| Career centres / institutes | BDT 5,000–15,000 / month | Institution workspace + mentor review |
 | Campus hiring / BPO | Pay per candidate | SIM-verified shortlist |
 
 ### Pricing
@@ -102,7 +102,7 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
   screen replays it with clickable timeline pins. Institution learners can share the report
   and a private server copy of the video with assigned mentors.
 - **Server-side persistence** — SQLite stores users, sessions, reports, transactions,
-  cohorts, consent, SMS and webhook logs.
+  orgs, invites, shared reports, consent, SMS and webhook logs.
 - **Two-step CaaS** — debit inserts the ledger row before the call, returns `P1003` and a
   31-digit `requestCorrelator`; verification never restarts generation; settlement happens
   only on the charging notification, comparing `paidAmount` and `balanceDue`.
@@ -111,17 +111,19 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
 - **All four webhooks** — acknowledge `200 S1000` first, verify `applicationId` where
   present, dedupe on the documented keys, normalise SMPP delivery statuses.
 - **MO SMS commands** — `STOP` / `UNSUB` / `OFF` opt-out, `PM TIPS`, and
-  `PM FEEDBACK <shareCode> <tip>` for mentor notes.
+  `PM FEEDBACK <shareCode> <tip>` stored as SMS mentor feedback. The Progress tip card is
+  hidden in the current minimal UI; inbound rows are still stored server-side.
 - **Background jobs** — 5-minute charge reconciliation (never re-debits), 1-hour pre-interview
   SMS reminder, subscription expiry, dedupe cleanup.
 - **Judge simulator** — sandbox charges settle in a separate ledger (`simulated = 1`) and
   never touch real money. The MO composer posts a carrier-shaped SMS payload to
   `/api/applink/sms/receive`, so `PM FEEDBACK`, `PM TIPS`, and `STOP` exercise the real handler.
 - **Institution mode** — one role-based app with admins, mentors and learners. The landing page
-  switches between **For myself** and **For my institution** tabs. Admins create an institution,
-  generate learner or mentor invite codes, and see people plus shared-report counts. One default
-  cohort is handled automatically. Mentors see shared reports and can open the full report:
-  transcript, metrics, STAR, IELTS review, mentor tips and video. Learners choose when to share
+  opens with a workspace chooser; **For myself** reveals the arena cards and app nav.
+  **For institution** is chromeless: sign in with Google or an email link, create an institution,
+  generate one-use learner/mentor invite links, and see stat tiles plus People. One default cohort
+  is handled automatically. Mentors see shared reports and can open the full report:
+  transcript, metrics, STAR, IELTS review, feedback and video. Learners choose when to share
   and can revoke access. Video is private server disk with authenticated HTTP Range streaming,
   a 150 MB limit and automatic expiry after 90 days (configurable).
 
@@ -233,6 +235,9 @@ APPLINK_MODE=mock
 to Banglalink. Leave the `APPLINK_*_URL` variables commented out unless you have real
 provisioning.
 
+For institution login, also copy `client/.env.example` to `client/.env` and fill the
+`VITE_FIREBASE_*` values. See [Firebase institution login](#firebase-institution-login).
+
 ### 3. Run both processes
 
 ```bash
@@ -258,16 +263,20 @@ cd ../server && npm run build   # TypeScript output in server/dist
 
 ## Demo walkthrough
 
-1. **Pick an arena** — Job Interview or IELTS Speaking from the landing cards.
-2. **Start** — allow camera + mic for video, or choose *Use microphone only*.
-3. **Run** — answer each stage; the timer auto-advances, or press *Next question*.
+1. **Choose a workspace** — **For myself** or **For institution**. The app nav is hidden on
+   the chooser and inside the institution workspace.
+2. **Pick an arena** — Job Interview or IELTS Speaking from the personal landing cards.
+3. **Start** — allow camera + mic for video, or choose *Use microphone only*.
+4. **Run** — answer each stage; the timer auto-advances, or press *Next question*.
    IELTS Part 2 shows a cue card and notes during the preparation minute.
-4. **Report** — free preview. At unlock, if the SIM is not bound, a one-time OTP binding appears
+5. **Report** — free preview. At unlock, if the SIM is not bound, a one-time OTP binding appears
    inside the payment modal, then the CaaS OTP unlocks the report (or choose the weekly pass).
-5. **Replay** — local video is attached to the report; click timeline pins to jump.
-6. **Progress** — start/stop the weekly pass and edit the interview target date.
-7. **Cohorts** — create a challenge, confirm consent, dispatch invites, inspect the leaderboard.
-8. **Simulator** — trigger OTP SMS, a CaaS debit, send an MO SMS into the inbound webhook,
+6. **Replay** — local video is attached to the report; click timeline pins to jump.
+7. **Progress** — start/stop the weekly pass and edit the interview target date.
+8. **Institution** — sign in with Google or email link, create an institution, generate a
+   one-use learner or mentor link, and share it. Learners practise and share a report; mentors
+   review it in **Shared reports** and leave feedback.
+9. **Simulator** — trigger OTP SMS, a CaaS debit, send an MO SMS into the inbound webhook,
    and inspect webhook payloads. Hidden when `APPLINK_MODE=live`.
 
 > Everything above works without a carrier account. Real Applink traffic requires
@@ -407,23 +416,27 @@ password; it is masked before it can reach a log.
 ```
 pitchmirror-pro/
 ├── client/                       # React 19 + Vite SPA
+│   ├── .env.example              # Firebase web config
 │   ├── public/
 │   │   ├── models/holistic_landmarker.task
 │   │   └── wasm/                 # MediaPipe wasm runtime
 │   └── src/
 │       ├── components/           # AppShell, UI primitives
-│       ├── lib/                  # api, store, arenas, rules, speech, vision, recorder, analysis
-│       └── screens/              # ArenaRunner, Landing, Report, Progress, Cohorts, Simulator
+│       ├── lib/                  # api, firebase, store, arenas, rules, speech, vision, recorder
+│       └── screens/              # ArenaRunner, Landing, OrgScreen, Report, Progress, Simulator
 ├── server/                       # Express + TypeScript + SQLite
 │   ├── .env.example
+│   ├── data/                     # SQLite + private shared video (gitignored)
 │   └── src/
 │       ├── applink/client.ts     # single post() + contract guards
 │       ├── db/index.ts           # schema, seeds, helpers
-│       ├── routes/               # auth, sessions, billing, sms, cohorts, simulator
+│       ├── routes/               # auth, sessions, orgs, video, billing, sms, cohorts, simulator
 │       ├── webhooks/applink.ts   # four callbacks
-│       ├── config.ts auth.ts analysis.ts charge.ts jobs.ts index.ts
-│       └── data/pitchmirror.db
-├── docs/diagrams/               # architecture + CaaS flow figures
+│       ├── orgAccess.ts          # owner/mentor/admin authorization
+│       └── config.ts auth.ts analysis.ts charge.ts jobs.ts index.ts
+├── docs/
+│   ├── B2B_BUILD_CONTEXT.md      # continuity notes for institution work
+│   └── diagrams/                 # architecture + CaaS flow figures
 ├── BUILD_LOG.md                  # full build history, fixes, verification
 ├── AGENTS.md                     # Applink rules for coding agents
 └── README.md
@@ -484,7 +497,8 @@ Verified behaviours: two arena flows (interview STAR, IELTS parts with cue-card
 notes) → persisted report with rubric and per-question scores; auto-advance timers;
 camera denial with mic-only fallback; local video replay from IndexedDB; CaaS unlock; partial
 payments never unlock; `PM TIPS`, `STOP`, and `PM FEEDBACK <shareCode>` over MO SMS; subscription
-start/stop with consent evidence; cohort create/invite/leaderboard.
+start/stop with consent evidence; institution create → one-use invite link → join → report share
+→ mentor full report/video → feedback → revoke; legacy cohort create/invite/leaderboard.
 
 > No unit-test suite exists for the app yet — adding Vitest + Supertest is the next step.
 
@@ -510,7 +524,9 @@ pitchmirror.example.com {
 
 Production checklist: `APPLINK_MODE=live`, real credentials in the host secret manager,
 HTTPS with a complete certificate chain (never disable TLS verification), the four callback
-URLs registered in the Applink portal, and the egress IP added to *Allowed Host Addresses*.
+URLs registered in the Applink portal, the egress IP added to *Allowed Host Addresses*,
+`FIREBASE_PROJECT_ID` plus the client Firebase config for institution login, and a persistent
+`VIDEO_DIR` alongside the SQLite file.
 
 ---
 
@@ -527,6 +543,10 @@ URLs registered in the Applink portal, and the egress IP added to *Allowed Host 
   server before a session is issued.
 - **Seat plans are manual and hidden.** Seats and billing email stay in the backend; the
   minimal institution UI does not expose plan editing.
+- **Invite links are one-use.** Each learner or mentor needs a fresh link. Links expire after
+  14 days.
+- **SMS mentor-tip card is hidden.** `PM FEEDBACK <shareCode> <message>` is still stored in
+  `mentor_feedback`; the Progress card was removed in the current minimal UI.
 - **Demo seed data** (3 reports, 1 cohort, 5 candidates) is included. Clear `localStorage`
   and `server/data/pitchmirror.db` for a pristine start.
 - **No app test suite yet** — typecheck/build plus manual and scripted e2e only.

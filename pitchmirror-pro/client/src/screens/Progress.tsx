@@ -452,9 +452,10 @@ export function ProgressScreen() {
         </Card>
       </div>
 
-      <Card>
-        <div className="flex items-center justify-between">
-          <p className="eyebrow">Direct carrier billing</p>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-6">
+          <div className="flex items-center justify-between">
+            <p className="eyebrow">Direct carrier billing</p>
             <Chip tone={subscription.active ? "good" : "neutral"}>
               {subscription.active ? "active" : "not subscribed"}
             </Chip>
@@ -524,8 +525,8 @@ export function ProgressScreen() {
           </div>
         </Card>
 
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <Card className="lg:col-span-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="eyebrow">Session history</p>
             <h2 className="mt-1 font-serif text-2xl text-ink">All runs</h2>
@@ -582,7 +583,8 @@ export function ProgressScreen() {
         <div className="mt-3">
           <Progress value={clamp(last?.analysis.readinessScore ?? 0, 0, 100)} />
         </div>
-      </Card>
+        </Card>
+      </div>
 
       <Toast message={toast} />
     </div>

@@ -64,18 +64,21 @@
    - seat limit enforced on add/accept
    - last admin cannot be removed
 5. Client:
-   - Landing audience tabs: For myself / For my institution, one panel at a time
-   - `/org` minimal institution workspace
+   - Landing workspace chooser: For myself / For institution, one panel at a time
+   - app nav hidden on chooser, institution sign-in and institution workspace
+   - `/org` minimal, chromeless institution workspace
    - one hidden default cohort per institution; no cohort UI
    - one sign-in card: Google or email link
    - signed in without an org: join with code or create institution
-   - admin: people list, invite learner, invite mentor, generated code + copy
+   - admin: gradient hero, stat tiles, People list, invite learner/mentor,
+     one-use link/code with copy buttons
    - mentor: shared reports list
-   - learner: private-by-default card and practice button
+   - learner: private-by-default card and practice button that opens the arena chooser
    - report share/revoke with no cohort picker
    - video upload after share
-   - mentor tips shown on the report
+   - institution mentor feedback shown on the report only
    - shared video labelled server copy, not zero-cloud
+   - Progress SMS tips card removed; inbound `PM FEEDBACK` rows are still stored server-side
    - plan, seats, cohort detail and member-by-phone UI are hidden but APIs remain
 6. Firebase auth path:
    - client: `src/lib/firebase.ts`, lazy-loaded SDK
@@ -110,9 +113,10 @@
    complete one interactive Google sign-in with a real account to confirm the last mile.
 2. R2/S3 storage adapter. Blocked on bucket credentials. Disk is the MVP.
 3. Automated integration tests. Current evidence is scripted e2e against a running server.
-4. Real email delivery for invites. Codes are copy-only today; Firebase email-link sign-in is
-   separate.
+4. Automatic invite delivery. Invite links/codes are copy-only today; Firebase email-link
+   sign-in is separate.
 5. Automated invoicing. Seat plan and billing email are stored, invoice is manual.
+6. Optional: bring back the Progress SMS tips card. Inbound `PM FEEDBACK` data is still stored.
 
 ## Important files
 

@@ -3,12 +3,17 @@ import {
   ArrowRight,
   Building2,
   Copy,
+  GraduationCap,
   Link2,
   Loader2,
   LogIn,
   LogOut,
   Mail,
+  Share2,
+  Trash2,
+  UserCheck,
   UserPlus,
+  Users,
 } from "lucide-react";
 import { Card, Chip } from "../components/ui";
 import { api } from "../lib/api";
@@ -18,6 +23,7 @@ import {
   googleIdToken,
   sendEmailSignInLink,
 } from "../lib/firebase";
+import { cn } from "../lib/format";
 import { navigate } from "../lib/router";
 
 interface Membership {
@@ -59,6 +65,39 @@ interface Me {
 
 function roleLabel(role: string): string {
   return role.replace("org_", "");
+}
+
+function initials(value: string): string {
+  if (value.startsWith("tel:")) return value.replace(/\D/g, "").slice(-2);
+  const base = value.includes("@") ? value.split("@")[0] : value;
+  const parts = base.replace(/[^a-zA-Z0-9]/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (parts.length > 1) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return base.slice(0, 2).toUpperCase();
+}
+
+function memberTone(role: string): string {
+  if (role === "org_admin") return "bg-primary-soft/60 text-primary";
+  if (role === "org_mentor") return "bg-accent-soft/35 text-accent";
+  return "bg-surface-3 text-muted";
+}
+
+function HeroStat({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: typeof Users;
+  label: string;
+  value: number;
+}) {
+  return (
+    <div className="rounded-2xl border border-white/80 bg-white/75 p-3 text-left shadow-sm">
+      <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-soft">
+        <Icon size={12} className="text-primary" /> {label}
+      </p>
+      <p className="metric mt-1 text-2xl font-semibold text-ink">{value}</p>
+    </div>
+  );
 }
 
 export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } = {}) {
@@ -402,6 +441,8 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
 
   const activeMembers = members.filter((member) => member.status === "active");
   const sharedCount = overview?.sharedReports ?? 0;
+  const learnerCount = activeMembers.filter((member) => member.role === "org_learner").length;
+  const mentorCount = activeMembers.filter((member) => member.role === "org_mentor").length;
   const summary = isAdmin
     ? `${activeMembers.length} ${activeMembers.length === 1 ? "person" : "people"} · ${sharedCount} shared report${sharedCount === 1 ? "" : "s"}`
     : isMentor
@@ -410,47 +451,68 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="eyebrow">Institution</p>
-          <h1 className="font-serif text-3xl text-ink">{org.name}</h1>
-          <p className="mt-1 text-[12px] font-semibold text-muted">{summary}</p>
+      <div className="relative overflow-hidden rounded-[28px] border border-white/80 bg-white/55 p-5 shadow-[0_18px_40px_-28px_rgba(26,28,27,0.32)] backdrop-blur-sm">
+        <span className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-accent-soft/30 blur-2xl" />
+        <span className="pointer-events-none absolute -bottom-16 left-10 h-36 w-36 rounded-full bg-primary-soft/45 blur-2xl" />
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary text-white shadow-[0_5px_0_var(--color-primary-depth)]">
+              <Building2 size={22} />
+            </span>
+            <div className="min-w-0">
+              <p className="eyebrow">Institution</p>
+              <h1 className="truncate font-serif text-3xl text-ink">{org.name}</h1>
+              <p className="mt-1 text-[12px] font-semibold text-muted">{summary}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Chip tone="primary">{roleLabel(org.role)}</Chip>
+            <button
+              onClick={() => void signOut()}
+              className="btn-ghost px-2 py-1 text-[10px]"
+            >
+              <LogOut size={12} /> Sign out
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Chip tone="primary">{roleLabel(org.role)}</Chip>
-          <button
-            onClick={() => void signOut()}
-            className="btn-ghost px-2 py-1 text-[10px]"
-          >
-            <LogOut size={12} /> Sign out
-          </button>
-        </div>
+
+        {isAdmin ? (
+          <div className="relative mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <HeroStat icon={Users} label="People" value={activeMembers.length} />
+            <HeroStat icon={GraduationCap} label="Learners" value={learnerCount} />
+            <HeroStat icon={UserCheck} label="Mentors" value={mentorCount} />
+            <HeroStat icon={Share2} label="Shared" value={sharedCount} />
+          </div>
+        ) : null}
       </div>
 
       {isAdmin ? (
-        <Card>
+        <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-serif text-xl text-ink">People</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="font-serif text-xl text-ink">People</h2>
+              <Chip>{activeMembers.length}</Chip>
+            </div>
             <div className="flex gap-2">
               <button
                 onClick={() => void generateInvite("org_learner")}
                 disabled={busy}
-                className="btn-primary px-3 py-1.5 text-[11px]"
+                className="btn-primary px-3 py-1.5 text-[10px] sm:text-[11px]"
               >
-                <UserPlus size={13} /> Learner
+                <UserPlus size={13} /> Invite learner
               </button>
               <button
                 onClick={() => void generateInvite("org_mentor")}
                 disabled={busy}
-                className="btn-ghost px-3 py-1.5 text-[11px]"
+                className="btn-ghost px-3 py-1.5 text-[10px] sm:text-[11px]"
               >
-                <UserPlus size={13} /> Mentor
+                <UserPlus size={13} /> Invite mentor
               </button>
             </div>
           </div>
 
           {showInvite ? (
-            <div className="mt-3 rounded-xl bg-surface-2 p-3">
+            <div className="mt-3 rounded-2xl border-2 border-dashed border-primary/20 bg-primary-soft/20 p-3">
               {generatedCode ? (
                 <>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-soft">
@@ -495,30 +557,43 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
             </div>
           ) : null}
 
-          <div className="mt-2 divide-y divide-line/40">
+          <div className="mt-2 space-y-1">
             {activeMembers.length === 0 ? (
               <p className="py-3 text-[12px] text-muted">No people yet. Invite a mentor or learner.</p>
             ) : (
               activeMembers.map((member) => (
                 <div
                   key={`${member.user_id}-${member.role}`}
-                  className="flex items-center justify-between gap-2 py-2"
+                  className="group flex items-center gap-3 rounded-2xl px-2 py-2.5 transition hover:bg-surface-2/70"
                 >
-                  <div className="min-w-0">
-                    <p className="metric truncate text-[12px] font-semibold text-ink">
-                      {member.display}
-                    </p>
-                    <p className="text-[10px] uppercase tracking-wider text-soft">
+                  <span
+                    className={cn(
+                      "grid h-9 w-9 shrink-0 place-items-center rounded-full text-[10px] font-black tracking-tight",
+                      memberTone(member.role),
+                    )}
+                  >
+                    {initials(member.display)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-semibold text-ink">{member.display}</p>
+                    <p className="mt-0.5 flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.12em] text-soft">
                       {roleLabel(member.role)}
+                      {member.self ? (
+                        <span className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[8px] text-muted">
+                          you
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                   {!member.self ? (
                     <button
                       onClick={() => void removeMember(member.user_id)}
                       disabled={busy}
-                      className="btn-ghost px-2 py-1 text-[10px]"
+                      className="rounded-full p-2 text-soft transition hover:bg-danger-soft hover:text-danger"
+                      aria-label={`Remove ${member.display}`}
+                      title="Remove"
                     >
-                      Remove
+                      <Trash2 size={13} />
                     </button>
                   ) : null}
                 </div>
