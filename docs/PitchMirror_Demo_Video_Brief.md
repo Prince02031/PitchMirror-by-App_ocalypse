@@ -170,7 +170,7 @@ Institution sign-in uses Firebase:
 - Google sign-in.
 - Email-link sign-in.
 
-Phone OTP stays individual-only.
+Phone OTP is also available as a fallback.
 
 Admin flow:
 
@@ -279,7 +279,7 @@ Use two browser profiles or one profile with a clean sign-out between scenes.
 **Profile B — institution**
 
 - Institution already created: `Rafat's Academy`.
-- Admin signed in with Google or email link.
+- Admin signed in with Google, email link or phone OTP.
 - One mentor account ready: `rafatulislam005@gmail.com`.
 - One learner account ready: `rafatulislam@iut-dhaka.edu`.
 - Learner has one report ready but **not yet shared**, so the share action is visible.
@@ -431,7 +431,7 @@ Use shots 1–3 in the main 2-minute cut. Add 4–5 only if the edit has room.
 ### Institution
 
 19. Choose **Change workspace → For institution**.
-20. Sign in with Google or email link.
+20. Sign in with Google, email link or phone OTP.
 21. Show admin hero, stat tiles and People.
 22. Click **Invite learner**; show link/code and Copy buttons.
 23. Switch to the learner profile.

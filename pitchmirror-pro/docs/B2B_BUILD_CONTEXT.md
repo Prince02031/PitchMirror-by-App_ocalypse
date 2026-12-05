@@ -11,7 +11,7 @@
 
 - One app with two modes: individual and institution.
 - Individual auth: existing AppLink phone OTP.
-- Institution auth: Firebase Google + email link only; no phone sign-in.
+- Institution auth: Google + email link, with phone OTP fallback.
 - Individual reports: video stays local in IndexedDB.
 - Org learner reports: private server video copy for assigned mentors after the learner shares.
 - Mentor sees the full report: video, transcript, metrics, STAR, IELTS, tips.

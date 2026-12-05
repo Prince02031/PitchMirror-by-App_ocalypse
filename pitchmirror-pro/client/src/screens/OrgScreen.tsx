@@ -23,7 +23,7 @@ import {
   googleIdToken,
   sendEmailSignInLink,
 } from "../lib/firebase";
-import { cn } from "../lib/format";
+import { cn, normaliseMsisdn } from "../lib/format";
 import { navigate } from "../lib/router";
 
 interface Membership {
@@ -110,6 +110,10 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [emailSent, setEmailSent] = useState(false);
+  const [phone, setPhone] = useState("tel:880");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [demoOtp, setDemoOtp] = useState<string | null>(null);
   const [orgName, setOrgName] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [showInvite, setShowInvite] = useState(false);
@@ -191,6 +195,32 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
       setMessage(error instanceof Error ? error.message : "Could not send the link.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const sendOtp = async () => {
+    setBusy(true);
+    setMessage(null);
+    const response = await api.requestOtp(normaliseMsisdn(phone) ?? "");
+    setBusy(false);
+    if (response?.statusCode === "S1000") {
+      setOtpSent(true);
+      setDemoOtp(typeof response.demoOtp === "string" ? response.demoOtp : null);
+      setMessage("OTP sent.");
+    } else {
+      setMessage(response?.statusDetail ?? "Could not send OTP.");
+    }
+  };
+
+  const verifyOtp = async () => {
+    setBusy(true);
+    const response = await api.verifyOtp(normaliseMsisdn(phone) ?? "", otp);
+    setBusy(false);
+    if (response?.statusCode === "S1000") {
+      setMessage("Signed in.");
+      await load();
+    } else {
+      setMessage(response?.statusDetail ?? "OTP verification failed.");
     }
   };
 
@@ -317,7 +347,7 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
         <Card>
           <h2 className="font-serif text-2xl text-ink">Sign in</h2>
           <p className="mt-1 text-[12px] font-semibold text-muted">
-            Use Google or an email link.
+            Use Google, an email link, or your Banglalink number.
           </p>
 
           {firebaseEnabled ? (
@@ -357,12 +387,51 @@ export function OrgScreen({ onStartPractice }: { onStartPractice?: () => void } 
                   Open the link in this browser.
                 </p>
               ) : null}
+              <div className="my-3 flex items-center gap-2">
+                <span className="h-px flex-1 bg-line/60" />
+                <span className="text-[10px] font-bold uppercase tracking-wider text-soft">
+                  or phone
+                </span>
+                <span className="h-px flex-1 bg-line/60" />
+              </div>
             </>
-          ) : (
-            <p className="mt-3 rounded-lg bg-surface-2 p-3 text-[12px] font-semibold text-muted">
-              Institution email sign-in is not configured.
+          ) : null}
+
+          <input
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            className="input mt-3"
+            placeholder="tel:8801XXXXXXXXX"
+          />
+          <button
+            onClick={() => void sendOtp()}
+            disabled={busy}
+            className="btn-primary mt-2 w-full py-2 text-[12px]"
+          >
+            Send OTP
+          </button>
+          {otpSent ? (
+            <div className="mt-2 flex gap-2">
+              <input
+                value={otp}
+                onChange={(event) => setOtp(event.target.value)}
+                className="input"
+                placeholder="6-digit code"
+              />
+              <button
+                onClick={() => void verifyOtp()}
+                disabled={busy}
+                className="btn-primary px-3 py-2 text-[12px]"
+              >
+                Verify
+              </button>
+            </div>
+          ) : null}
+          {demoOtp ? (
+            <p className="mt-1 text-[11px] text-soft">
+              Demo OTP: <span className="metric">{demoOtp}</span>
             </p>
-          )}
+          ) : null}
 
           <p className="mt-3 text-[11px] font-semibold text-muted">
             After sign-in, create an institution or enter an invite code.

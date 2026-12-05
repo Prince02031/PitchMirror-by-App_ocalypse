@@ -120,7 +120,7 @@ Reports add a rubric breakdown, per-question scores, transcript source and confi
   `/api/applink/sms/receive`, so `PM FEEDBACK`, `PM TIPS`, and `STOP` exercise the real handler.
 - **Institution mode** — one role-based app with admins, mentors and learners. The landing page
   opens with a workspace chooser; **For myself** reveals the arena cards and app nav.
-  **For institution** is chromeless: sign in with Google or an email link, create an institution,
+  **For institution** is chromeless: sign in with Google, an email link or phone OTP, create an institution,
   generate one-use learner/mentor invite links, and see stat tiles plus People. One default cohort
   is handled automatically. Mentors see shared reports and can open the full report:
   transcript, metrics, STAR, IELTS review, feedback and video. Learners choose when to share
@@ -273,7 +273,7 @@ cd ../server && npm run build   # TypeScript output in server/dist
    inside the payment modal, then the CaaS OTP unlocks the report (or choose the weekly pass).
 6. **Replay** — local video is attached to the report; click timeline pins to jump.
 7. **Progress** — start/stop the weekly pass and edit the interview target date.
-8. **Institution** — sign in with Google or email link, create an institution, generate a
+8. **Institution** - sign in with Google, email link or phone OTP, create an institution, generate a
    one-use learner or mentor link, and share it. Learners practise and share a report; mentors
    review it in **Shared reports** and leave feedback.
 9. **Simulator** — trigger OTP SMS, a CaaS debit, send an MO SMS into the inbound webhook,
@@ -360,8 +360,8 @@ Startup refuses to boot with missing credentials or with only one of the two Caa
 5. Put the same project id in `server/.env` as `FIREBASE_PROJECT_ID`.
 6. Restart both dev servers.
 
-The institution sign-in card then shows Google and email-link options. Without this config,
-institution sign-in is unavailable; individual phone OTP is unaffected. Firebase users get a
+The institution sign-in card shows Google and email-link options when configured, plus phone OTP
+as a fallback. Without Firebase config, phone OTP still works. Firebase users get a
 `firebase:<uid>` placeholder in the phone column; member lists show their email instead.
 
 ---
@@ -539,8 +539,8 @@ URLs registered in the Applink portal, the egress IP added to *Allowed Host Addr
 - **Video is local by default.** Individual reports keep video in the browser. Institution
   learners upload a private server copy only when they share a report with a mentor.
 - **Institution login supports Firebase.** Google and email-link sign-in are active when the
-  Firebase config is set. Phone OTP stays individual-only. Email-link tokens are verified on the
-  server before a session is issued.
+  Firebase config is set. Phone OTP remains available as a fallback. Email-link tokens are verified
+  on the server before a session is issued.
 - **Seat plans are manual and hidden.** Seats and billing email stay in the backend; the
   minimal institution UI does not expose plan editing.
 - **Invite links are one-use.** Each learner or mentor needs a fresh link. Links expire after
