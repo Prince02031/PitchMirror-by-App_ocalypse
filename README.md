@@ -1,441 +1,452 @@
+<div align="center">
+
 # PitchMirror
 
-**Practice interviews and IELTS speaking. Review clear, measurable feedback.**
+**Speak with poise. Get honest feedback.**
 
-A browser-based speaking coach built for **AppQuest 2.0** (Human Potential, Health & Society; UN SDGs 4 and 8). The project combines local camera analysis, browser speech recognition, rule-based scoring, optional free AI question generation, and a Banglalink AppLink integration prototype.
+An AI interview and IELTS speaking coach for Bangladesh — carrier-billed on Banglalink,
+with browser-local video for individuals and private mentor review for institutions.
 
-> **Project status:** Hackathon prototype. Local development defaults to mock billing. Live AppLink traffic has not been production-validated.
+[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black&style=flat-square)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white&style=flat-square)](https://www.typescriptlang.org)
+[![Node](https://img.shields.io/badge/Node-24-339933?logo=node.js&logoColor=white&style=flat-square)](https://nodejs.org)
+[![SQLite](https://img.shields.io/badge/SQLite-node%3Asqlite-003B57?logo=sqlite&logoColor=white&style=flat-square)](https://sqlite.org)
+[![AppLink](https://img.shields.io/badge/Banglalink-AppLink-F16724?style=flat-square)](https://dev.applink.com.bd)
+[![Status](https://img.shields.io/badge/status-live%20prototype-2ea44f?style=flat-square)](#status)
 
-[![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
-[![Banglalink AppLink](https://img.shields.io/badge/Banglalink-AppLink-F16724)](https://dev.applink.com.bd)
+[Live app](https://pitch-mirror-by-app-ocalypse.vercel.app/) ·
+[API health](https://pitchmirror-by-appocalypse-production.up.railway.app/api/health) ·
+[2-minute demo](https://youtu.be/wKP-Qu7tG1c) ·
+[Source](https://github.com/Prince02031/PitchMirror-by-App_ocalypse)
 
-## Contents
+Built for **AppQuest 2.0** · Theme 2: Human Potential, Health & Society · Category 05: EdTech & Future of Work · UN SDG 4 & 8
 
-- [Product overview](#product-overview)
-- [Practice arenas](#practice-arenas)
-- [User flow](#user-flow)
-- [Architecture and data boundaries](#architecture-and-data-boundaries)
-- [Privacy and data handling](#privacy-and-data-handling)
-- [Technology stack](#technology-stack)
-- [Quick start](#quick-start)
-- [Optional AI question generation and STAR review](#optional-ai-question-generation-and-star-review)
-- [AppLink integration](#applink-integration)
-- [API routes](#api-routes)
-- [Configuration](#configuration)
-- [Development checks](#development-checks)
-- [Limitations and production readiness](#limitations-and-production-readiness)
-- [Repository layout](#repository-layout)
+</div>
 
-## Product overview
+---
 
-PitchMirror helps candidates practise spoken answers, review delivery, and prepare for real interviews or IELTS Speaking tests.
+## What it is
 
-| Capability              | What it does                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| Interview practice      | Three behavioural competencies with timed preparation and answers                            |
-| IELTS Speaking practice | Part 1 questions, Part 2 cue card, and Part 3 discussion                                     |
-| Delivery feedback       | Estimates pace, pauses, English and Banglish fillers, gaze, posture, and gestures           |
-| Local replay            | Stores camera video in the current browser profile and links flagged moments to the timeline |
-| AI question sets        | Optional OpenRouter free-model generation for Job Interview and IELTS only                   |
-| AI STAR review          | Optional per-answer STAR scoring for the Job Interview arena; rule fallback stays available  |
-| Carrier integration     | Prototype OTP, SMS, subscription, and two-step CaaS flows through the backend                 |
+Students in Bangladesh get polite feedback instead of objective diagnostics. International AI
+interview tools cost USD 15–49/month and need cards most students do not have. Career centres
+still screen spoken English by hand.
 
-The Home page shows **Job and Behavioral Interview** and **IELTS Speaking**.
+PitchMirror addresses all three problems in one product:
 
-## Practice arenas
+- **Individual workspace** — practise Job Interview or IELTS Speaking in the browser. MediaPipe
+  measures gaze, posture and gestures locally. Browser speech recognition tracks WPM, pauses,
+  STAR beats, IELTS parts and Banglish fillers. Individual video stays in IndexedDB.
+- **Institution workspace** — admins invite learners and mentors with one-use links. Learners
+  practise privately, then choose when to share a report and a private video copy with assigned
+  mentors. Admins see aggregate metrics, not raw reports or video.
+- **Carrier billing** — BDT 5 per report through two-step CaaS OTP, or BDT 15/week through a
+  subscription. No card, no bKash pin. The charge comes from the Banglalink balance.
+- **SMS follow-up** — a pocket cheat-sheet after practice, plus a one-hour pre-interview reminder.
 
-| Arena                        | Route              | Default practice shape                                                                                                 | AI-generated option                                                    |
-| ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Job and Behavioral Interview | `/arena/interview` | Ownership, failure, and conflict; 15 seconds to prepare and 90 seconds to answer each                                  | Generates three behavioural questions from role or topic context       |
-| IELTS Speaking               | `/arena/ielts`     | Part 1: four 25-second questions; Part 2: 60-second preparation and 120-second talk; Part 3: three 45-second questions | Generates the same three-part structure; choose target band 6, 7, or 8 |
+> **Status:** hackathon prototype. AppLink live mode is configured for `APP_019180`; AI models are
+> optional free-tier services. IELTS bands and readiness scores are practice estimates, not official
+> scores.
 
-Each arena has its own prompts, stages, timers, rubric, and report details. Base scores are produced by a deterministic rule engine. Job Interview answers are also sent for optional per-answer STAR evaluation when an evaluation key is configured. IELTS bands use deterministic validity checks plus optional AI relevance review; off-topic, repetitive or too-short answers are capped. IELTS band estimates are practice estimates, not official IELTS scores.
+---
 
-## User flow
+## Product surfaces
 
-```mermaid
-flowchart TD
-    HOME[Home] --> JOB[Job Interview]
-    HOME --> IELTS[IELTS Speaking]
+| Surface | Who it is for | What it does |
+|---|---|---|
+| **For myself** | Students, fresh graduates, IELTS candidates | Job/IELTS arenas, local vision, AI or predefined questions, scored report, local replay, SMS rewrite, BDT 5/15 billing |
+| **For institution** | Career centres, universities, IELTS academies | Admin workspace, one-use invites, default cohort, People list, mentor queue, revocable report + video sharing |
+| **Mentor view** | Assigned mentors | Full shared report: video, transcript, metrics, STAR/IELTS, feedback |
+| **Simulator** | Judges and developers | Mock CaaS, SMS, MO webhook and webhook inspector; hidden in live mode |
 
-    JOB --> JCHOICE{Question source}
-    IELTS --> ICHOICE{Question source}
+### The two arenas
 
-    JCHOICE -->|Predefined| JFIXED[Fixed behavioural questions]
-    JCHOICE -->|AI-generated| JAI[Role or topic context]
-    JAI --> OR[OpenRouter free models]
-    OR --> JPREVIEW[Review generated questions]
+| Arena | Route | Run shape | Rubric |
+|---|---|---|---|
+| **Job Interview** | `/arena/interview` | 3 competencies × (15 s think + 90 s answer) | STAR 30 · Ownership 20 · Impact 25 · Delivery 25 |
+| **IELTS Speaking** | `/arena/ielts` | Part 1 (4 questions) → Part 2 (60 s prep + 120 s talk) → Part 3 (3 questions) | Fluency 25 · Lexis 25 · Grammar 25 · Pronunciation 25 |
 
-    ICHOICE -->|Predefined| IFIXED[Fixed IELTS test]
-    ICHOICE -->|AI-generated| IAI[Topics and target band]
-    IAI --> OR
-    OR --> IPREVIEW[Review Part 1, cue card, Part 3]
+Each arena has a briefing, question-source choice, timers, live cues and a report with rubric
+breakdown, per-question STAR, transcript and timeline pins.
 
-    JFIXED --> BRIEF[Arena briefing]
-    JPREVIEW --> BRIEF
-    IFIXED --> BRIEF
-    IPREVIEW --> BRIEF
+---
 
-    BRIEF --> RUN[Timed practice]
-    RUN --> REPORT[Report detail]
-
-    NAV[Report navigation] --> EMPTY[Report landing]
-    EMPTY --> LIST[All reports]
-    LIST --> REPORT
-```
-
-Finishing a practice run opens that run’s report directly. The **Report** navigation tab opens a separate landing screen, then the report list, so it never chooses a session automatically.
-
-## Architecture and data boundaries
+## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Browser["Browser: React + Vite"]
-        UI[Practice UI]
-        CAM[Camera frames]
-        MIC[Microphone stream]
-        MP[MediaPipe vision]
-        WA[WebAudio metrics]
-        WS[Web Speech transcript]
+    subgraph Browser
+        UI[React 19 SPA]
+        CAM[Camera + mic]
+        MP[MediaPipe Holistic]
+        SPEECH[Web Speech API]
         IDB[(IndexedDB video)]
-        RULES[Rule-based scoring and timeline pins]
     end
 
-    subgraph API["Server: Express + TypeScript"]
-        ROUTES[Auth, sessions, reports, billing, AI]
+    subgraph API["Express API (Railway)"]
+        AUTH[JWT / Firebase auth]
+        REPORTS[Reports and org access]
+        BILL[Billing / CaaS]
+        AI[OpenRouter optional]
+        JOBS[Background jobs]
         DB[(SQLite)]
-        JOBS[Scheduled workers]
-        HOOKS[Five AppLink webhook routes]
-        CLIENT[AppLink client]
     end
 
-    OR[OpenRouter free models]
     APPLINK[Banglalink AppLink]
+    VERCEL[Vercel /api proxy]
 
-    CAM --> MP
-    CAM --> IDB
-    MIC --> WA
-    MIC --> WS
-    MP --> RULES
-    WA --> RULES
-    WS --> RULES
-    RULES -->|Transcript, metrics, analysis, pins| ROUTES
-    ROUTES <--> DB
-    ROUTES -->|Typed question context only| OR
-    OR -->|Validated question plan| ROUTES
-    ROUTES --> CLIENT
-    CLIENT -->|Live mode only| APPLINK
-    APPLINK -->|SMS, subscription, charge callbacks| HOOKS
-    HOOKS --> DB
+    UI --> CAM --> MP
+    UI --> SPEECH
+    UI --> IDB
+    UI -->|same-origin /api| VERCEL --> API
+    API --> DB
+    BILL --> APPLINK
+    APPLINK -->|4 webhooks| API
     JOBS --> DB
-    UI --> RULES
 ```
 
-### AppLink charge flow
+![Architecture](pitchmirror-pro/docs/diagrams/architecture.png)
 
-```mermaid
-sequenceDiagram
-    actor Candidate
-    participant Browser
-    participant API as PitchMirror API
-    participant Carrier as Banglalink AppLink
-    participant DB as SQLite
+**Data boundaries**
 
-    Candidate->>Browser: Accept price and request report unlock
-    Browser->>API: POST /api/billing/caas/initiate
-    API->>DB: Persist externalTrxId before debit
-    API->>Carrier: POST /caas/direct/debit
-    Carrier-->>API: P1003 + requestCorrelator
-    API-->>Browser: OTP sent; charge is still pending
-    Candidate->>Browser: Enter OTP
-    Browser->>API: POST /api/billing/caas/verify
-    API->>Carrier: POST /caas/otp/verify using same correlator
-    Carrier-->>API: Verification response
-    Carrier->>API: Charging notification
-    API->>DB: Settle only after notification confirms full payment
-```
+- Individual video: IndexedDB only. The app does not upload it.
+- Institution video: uploaded only after the learner shares a report. Stored on private server disk,
+  streamed with authenticated HTTP Range requests.
+- Mentor access: active cohort assignment + active report share. Revoking the share removes access.
+- Admin access: aggregates and People, not raw learner reports or video.
+- AppLink credentials: server-side only. Never in the client bundle.
 
-The diagrams describe intended data flow. The live payment and callback deployment still requires the production-readiness work listed below.
+---
 
-## Privacy and data handling
+## Features
 
-| Data                      | Current handling                                                                                                                                                            |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Camera video              | Recorded to IndexedDB when camera recording is enabled. The app does not upload the video; replay requires the same browser profile.                                        |
-| Raw microphone audio      | Processed locally for volume and pause estimates. The app does not upload a separate raw audio file.                                                                        |
-| Speech transcript         | Created with the browser Web Speech API. Included in the report request and stored in the server’s SQLite report record.                                                    |
-| Delivery metrics and pins | Sent with the report and stored server-side.                                                                                                                                |
-| AI question context       | Sent to the server, then to OpenRouter only when AI generation is used. The server applies basic phone/email pattern masking; do not submit sensitive personal information. |
-| AI STAR evaluation        | Each interview answer transcript is sent to OpenRouter when that answer ends and AI review is enabled. Same masking applies. |
-| AI chat history           | Not persisted as a conversation. The generated plan exists in the current browser session and report flow.                                                                  |
+- **Two distinct arenas** — Job Interview with STAR scoring, and IELTS Speaking Parts 1–3. Different
+  stages, timers, prompts, rubrics and reports.
+- **Predefined or AI questions** — curated sets work offline; optional free-model generation uses
+  OpenRouter with a fallback chain. If AI fails, the predefined set remains.
+- **On-device vision** — MediaPipe Holistic (478 face, 33 pose, 2×21 hand landmarks), roll-corrected
+  gaze, iris/blendshape eye contact, shoulder tilt, slouch, fidget and gestures.
+- **Speech and fillers** — browser Web Speech API for the transcript; English and Banglish fillers
+  (`mane`, `ashole`, `aita`) with timeline pins.
+- **Per-answer STAR review** — AI scores each interview answer independently; the rule engine is the
+  fallback. IELTS adds content relevance and band caps for off-topic or insufficient answers.
+- **Faithful rewrite** — AI rewrites are checked against the transcript with a content-token
+  fidelity guard. If AI is unavailable, the report falls back to a deterministic cleaned transcript,
+  and the polished rewrite is delivered by SMS.
+- **Local replay** — MediaRecorder → IndexedDB; clickable gaze, posture, filler and pause pins.
+- **Carrier billing** — BDT 5 two-step CaaS or BDT 15/week subscription; consent recorded; STOP
+  anytime.
+- **Institution workflow** — admin/mentor/learner roles, one-use invites, default cohort, report
+  sharing, private video, mentor feedback, revoke.
+- **Background jobs** — charge reconciliation, one-hour reminders, subscription expiry mirroring,
+  webhook dedupe cleanup and video retention.
 
-**Video privacy does not mean transcript privacy:** transcripts leave the browser to be stored by the app’s backend. Browser speech-recognition processing may also depend on browser-vendor behavior.
+---
 
-## Technology stack
+## Tech stack
 
-| Area                   | Current implementation                                     |
-| ---------------------- | ---------------------------------------------------------- |
-| Client                 | React 19, Vite 8, TypeScript 7, Tailwind CSS 4             |
-| State                  | Zustand with browser persistence                           |
-| Vision                 | MediaPipe Tasks Vision, local WASM and model assets        |
-| Speech                 | Browser Web Speech API; Chrome or Edge recommended         |
-| Audio                  | WebAudio RMS measurements for live level, pace, and pauses |
-| Video                  | MediaRecorder + IndexedDB                                  |
-| Server                 | Node.js, Express 5, TypeScript, `tsx`                      |
-| Database               | Node’s built-in `node:sqlite` API, WAL mode                |
-| Validation             | Zod                                                        |
-| Authentication         | JWT in an HTTP-only cookie                                 |
-| AI question generation | OpenRouter; optional, free model IDs only                  |
-| Carrier services       | Banglalink AppLink, called by the server only              |
+| Layer | Choice |
+|---|---|
+| Frontend | React 19, Vite 8, TypeScript 7, Tailwind CSS 4, Zustand, Lucide |
+| Vision | `@mediapipe/tasks-vision` with local WASM/model assets |
+| Charts | Chart.js 4 + react-chartjs-2 |
+| Local media | MediaRecorder, Web Audio, IndexedDB (`idb`) |
+| Backend | Node.js 24, Express 5, TypeScript 7, `tsx` |
+| Database | SQLite via built-in `node:sqlite` (WAL) |
+| Validation | Zod 4 |
+| Auth | JWT in an httpOnly cookie; Firebase ID-token verification for institution login |
+| Carrier | Banglalink AppLink — OTP, CaaS, subscription, SMS |
+| AI | OpenRouter free models; deterministic rule fallback |
+| Hosting | Vercel (client + `/api` rewrite), Railway (API + volume), Fixie (static egress) |
 
-Use Node.js 24 or newer. The server imports Node’s built-in `node:sqlite` module.
+---
 
 ## Quick start
 
 ### Requirements
 
-- Node.js 24+
-- npm
+- Node.js **22.5+** (`node:sqlite` is built in; developed on Node 24)
+- npm 10+
 - Chrome or Edge for browser speech recognition
-- Camera and microphone for vision/video features; microphone-only practice is also supported
+- Camera and microphone for vision/video; microphone-only practice is supported
 
-### 1. Clone and install
-
-From PowerShell:
-
-```powershell
-git clone https://github.com/Prince02031/PitchMirror-by-App_ocalypse.git
-cd PitchMirror-by-App_ocalypse\pitchmirror-pro\server
-npm run dev
-
-cd ..\client
-npm run dev
-```
-
-From macOS or Linux:
+### 1. Clone
 
 ```bash
 git clone https://github.com/Prince02031/PitchMirror-by-App_ocalypse.git
-cd pitchmirror-pro/server
-npm ci
+cd PitchMirror-by-App_ocalypse/pitchmirror-pro
+```
+
+### 2. Install
+
+```bash
+cd server
+npm install
 
 cd ../client
-npm ci
+npm install
 ```
 
-### 2. Configure the server
+### 3. Configure the server
 
-Create the local environment file:
-
-```powershell
-cd ..\server
-Copy-Item .env.example .env
+```bash
+cd ../server
+cp .env.example .env        # Windows: Copy-Item .env.example .env
 ```
 
-On macOS or Linux, use `cp .env.example .env`.
+Set at minimum:
 
-The server requires `JWT_SECRET`, `APPLINK_APP_ID`, and `APPLINK_PASSWORD` even in mock mode. For a local demo, keep `APPLINK_MODE=mock` and use placeholder credentials from `.env.example`. Generate a local JWT secret with:
+```dotenv
+APPLINK_APP_ID=APP_000001
+APPLINK_PASSWORD=demo-only
+JWT_SECRET=replace_with_64_random_characters
+APPLINK_MODE=mock
+```
+
+`APPLINK_MODE=mock` is the default. It needs no AppLink account and makes no carrier call.
+
+Generate a local JWT secret:
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Put the output in `JWT_SECRET`. Never commit `server/.env`.
+### 4. Configure institution login (optional)
 
-### 3. Start the API and client
-
-Run each command in a separate terminal:
-
-```bash
-cd pitchmirror-pro/server
-npm run dev
-```
-
-```bash
-cd pitchmirror-pro/client
-npm run dev
-```
-
-Open **http://localhost:5173**. Vite proxies `/api` and `/webhooks` to the API on port `4000`.
-
-Check the API at **http://localhost:4000/api/health**.
-
-### 4. Build
-
-```bash
-cd pitchmirror-pro/client
-npm run build
-
-cd ../server
-npm run build
-```
-
-## Optional AI question generation and STAR review
-
-AI question generation is available for Job Interview and IELTS. Per-answer STAR review is available for the Job Interview arena. A polished spoken rewrite is available for both arenas; the deterministic rule engine remains the fallback.
-
-Use two keys so question generation and evaluation do not share one free-model quota:
+Copy `client/.env.example` to `client/.env` and set:
 
 ```dotenv
-OPENROUTER_API_KEY=sk-or-...        # question generation
-OPENROUTER_EVAL_API_KEY=sk-or-...   # STAR evaluation + polished rewrite
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_APP_ID=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
 ```
 
-1. Create an OpenRouter API key.
-2. Add it to `pitchmirror-pro/server/.env`:
+Put the same project id in `server/.env` as `FIREBASE_PROJECT_ID`.
 
-   ```dotenv
-   OPENROUTER_API_KEY=sk-or-your-key
-   ```
+Enable **Google** and **Email link (passwordless sign-in)** in Firebase Authentication, and add
+`localhost` plus the production domain to **Authentication → Settings → Authorized domains**.
 
-3. Restart the API.
+Without Firebase config, institution sign-in still works with phone OTP.
 
-`OPENROUTER_MODELS` can optionally override the configured free-model IDs. The server combines configured IDs with OpenRouter’s live free text-model catalogue, then caps the candidate list. Model availability, latency, and free-tier quota are controlled by OpenRouter; generation and scoring are best-effort, not guaranteed. The predefined question set and rule-based STAR scores remain available when AI fails.
+### 5. Run
 
-Interview STAR review sends each answer transcript with its question when that answer ends, scores all four beats independently, and returns missing beats plus a short rewrite. IELTS and any interview answer without a per-answer rewrite use `POST /api/ai/polish` to produce one full polished answer. It never merges answers before scoring.
+```bash
+# terminal 1
+cd server
+npm run dev        # API on http://localhost:4000
 
-The API key must stay server-side. Never use a `VITE_`-prefixed variable for it.
+# terminal 2
+cd client
+npm run dev        # UI on http://localhost:5173
+```
 
-## AppLink integration
+Open **http://localhost:5173**. Vite proxies `/api` and `/webhooks` to port 4000.
 
-`APPLINK_MODE=mock` is the default and does not call Banglalink. Use it for local development. The app also has a judge simulator with a separate simulated transaction ledger. The simulator is hidden when `APPLINK_MODE=live`; set `SIMULATOR_ENABLED=false` to hide it in every mode.
+### 6. Build
 
-In live mode, the server calls only services configured through individual `APPLINK_*_URL` variables. Do not add a shared base URL or configure services that were not provisioned for your application.
+```bash
+cd client && npm run build      # typecheck + static bundle in client/dist
+cd ../server && npm run build   # TypeScript output in server/dist
+```
 
-| Flow                   | Server behavior                                                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| SIM binding            | `/otp/request` then `/otp/verify`; creates the app’s own JWT session                                                                         |
-| One-time report charge | `/caas/direct/debit` returns `P1003`; `/caas/otp/verify` verifies the same `requestCorrelator`; the charging notification settles the ledger |
-| Weekly pass            | Subscription register/unregister, with amount and frequency disclosure                                                                       |
-| SMS                    | `/sms/send`, including report cheat-sheets and scheduled reminders                                                                           |
-
-Inbound SMS also supports `STOP`, `UNSUB`, and `OFF` opt-out commands, plus `PM TIPS` and `PM FEEDBACK <shareCode> <tip>`.
-
-The four callback routes are:
-
-| Callback                  | Route                                          |
-| ------------------------- | ---------------------------------------------- |
-| SMS received (MO)         | `POST /api/applink/sms/receive`                |
-| SMS delivery report       | `POST /api/applink/sms/report`                 |
-| Subscription notification | `POST /api/applink/subscription/notify`        |
-| Charging notification     | `POST /api/applink/caas/charging-notification` |
-
-AppLink returns the result in `statusCode`, not the HTTP status. `P1003` means the OTP was sent; it does **not** mean money was charged. The charging notification is authoritative.
-
-## API routes
-
-| Area                    | Routes                                                                                                                                               |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Health                  | `GET /api/health`                                                                                                                                    |
-| Authentication          | `POST /api/auth/otp/request`, `/api/auth/otp/verify`, `/api/auth/logout`                                                                             |
-| Reports                 | `POST /api/sessions/analyze`; `GET /api/reports`, `/api/reports/:id`; `DELETE /api/reports/:id`                                                      |
-| Scheduling and feedback | `POST /api/sessions/:id/schedule`; `GET /api/mentor-feedback`                                                                                        |
-| Billing                 | `POST /api/billing/caas/initiate`, `/api/billing/caas/verify`; `GET /api/billing/sub/status`; `POST /api/billing/sub/start`, `/api/billing/sub/stop` |
-| SMS                     | `POST /api/sms/send`, `/api/sms/cheat-sheet`; `GET /api/sms/logs`                                                                                    |
-| AI questions            | `GET /api/ai/status`; `POST /api/ai/interview/plan`, `/api/ai/ielts/plan`                                                                            |
-| AI STAR evaluation      | `POST /api/ai/interview/evaluate`                                                                                                                     |
-| AI polished rewrite     | `POST /api/ai/polish`                                                                                                                                |
-| Cohorts                 | `GET /api/cohorts`; `POST /api/cohorts`, `/api/cohorts/:id/invite`; `GET /api/cohorts/:id/leaderboard`                                               |
-| Simulator               | `POST /api/simulator/charge`                                                                                                                         |
-| Webhook logs            | `GET /api/webhooks/logs`                                                                                                                             |
+---
 
 ## Configuration
 
-All secrets and endpoints belong in `pitchmirror-pro/server/.env`.
+All server secrets live in `server/.env`. Firebase web config lives in `client/.env`.
 
-| Variable                                                | Purpose                                                                                         |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `PORT`                                                  | API port; defaults to `4000`                                                                    |
-| `NODE_ENV`                                              | Set to `production` to mark the JWT cookie `Secure`                                             |
-| `JWT_SECRET`                                            | Required cookie-signing secret                                                                  |
-| `APPLINK_APP_ID`, `APPLINK_PASSWORD`                    | Required AppLink credentials; use placeholders in mock mode                                     |
-| `APPLINK_MODE`                                          | `mock` by default; `live` enables configured carrier calls                                      |
-| `APPLINK_OTP_REQUEST_URL`, `APPLINK_OTP_VERIFY_URL`     | SIM-binding OTP endpoints                                                                       |
-| `APPLINK_SMS_SEND_URL`                                  | SMS send endpoint                                                                               |
-| `APPLINK_SUBSCRIPTION_SEND_URL`                         | Subscription register/unregister endpoint                                                       |
-| `APPLINK_SUBSCRIPTION_QUERY_BASE_URL`                   | Optional base-size endpoint                                                                     |
-| `APPLINK_SUBSCRIPTION_CHARGING_INFO_URL`                | Optional subscription charging-info endpoint                                                    |
-| `APPLINK_CAAS_DEBIT_URL`, `APPLINK_CAAS_OTP_VERIFY_URL` | CaaS endpoints; configure both or neither                                                       |
-| `APPLINK_CAAS_BALANCE_URL`                              | Optional balance endpoint; confirm provisioning first                                           |
-| `SIMULATOR_ENABLED`                                     | Defaults to `true`; set `false` to hide the simulator in every mode                              |
-| `DB_PATH`                                               | Optional SQLite database path; defaults to `server/data/pitchmirror.db` when run from `server/` |
-| `OPENROUTER_API_KEY`                                    | Optional key for AI question generation                                                        |
-| `OPENROUTER_EVAL_API_KEY`                               | Separate free key for per-answer STAR evaluation and polished rewrites                          |
-| `OPENROUTER_MODELS`                                     | Optional comma-separated model IDs; otherwise the server’s configured defaults are used         |
-| `OPENROUTER_BASE_URL`                                   | Optional OpenRouter API base URL                                                                |
-| `OPENROUTER_SITE_URL`, `OPENROUTER_APP_NAME`            | Optional OpenRouter attribution headers                                                         |
+| Variable | Required | Purpose |
+|---|---|---|
+| `PORT` | no | API port; defaults to `4000` |
+| `NODE_ENV` | no | `production` marks the JWT cookie `Secure` |
+| `JWT_SECRET` | **yes** | Signs the httpOnly session cookie |
+| `APPLINK_APP_ID` | **yes** | AppLink application id |
+| `APPLINK_PASSWORD` | **yes** | AppLink API password |
+| `APPLINK_MODE` | no | `mock`, `simulator`, or `live` |
+| `APPLINK_*_URL` | live only | One endpoint per provisioned service |
+| `FIREBASE_PROJECT_ID` | optional | Verifies Firebase ID tokens for institution login |
+| `DB_PATH` | no | SQLite path; `/data/pitchmirror.db` on Railway |
+| `VIDEO_DIR` | no | Private shared-video directory; `/data/videos` on Railway |
+| `VIDEO_RETENTION_DAYS` | no | Deletes shared video after this many days; default `90` |
+| `SIMULATOR_ENABLED` | no | Hides the simulator when `false`; always hidden in live mode |
+| `OPENROUTER_API_KEY` | optional | AI question generation |
+| `OPENROUTER_EVAL_API_KEY` | optional | STAR review and polished rewrite |
+| `OPENROUTER_MODELS` | optional | Ordered free-model fallback chain |
+| `FIXIE_PROXY_URL` | deployment | Runtime-only static egress for AppLink |
 
-`GEMINI_API_KEY` and `GEMINI_MODEL` remain in configuration but are not used by the current scoring or question-generation flow.
+See [`server/.env.example`](pitchmirror-pro/server/.env.example) and
+[`client/.env.example`](pitchmirror-pro/client/.env.example) for the full list.
 
-## Development checks
+---
 
-Run checks from each package directory:
+## AppLink integration
 
-```bash
-# Client
-cd pitchmirror-pro/client
-npm run typecheck
-npm run build
+AppLink returns HTTP 200 for errors. The result is in `statusCode`.
 
-# Server
-cd ../server
-npm run typecheck
-npm run build
-```
+| Flow | Endpoints | Behaviour |
+|---|---|---|
+| SIM binding | `POST /otp/request`, `POST /otp/verify` | One-time binding; issues the app JWT session |
+| One-time charge | `POST /caas/direct/debit` → `P1003` + `requestCorrelator`, then `POST /caas/otp/verify` | `P1003` means OTP sent, **not charged** |
+| Settlement | Charging notification webhook | Unlocks only after `S1000`, `paidAmount` and `balanceDue` are checked |
+| Subscription | `POST /subscription/send` (`action:"1"` / `"0"`) + notify webhook | BDT 15/week; consent recorded; STOP anytime |
+| SMS | `POST /sms/send` + MO receive + DLR | Pocket cheat-sheet, reminders, `STOP`, `PM TIPS`, `PM FEEDBACK` |
 
-There is no dedicated automated unit or end-to-end test suite for the application yet. Use mock mode for manual flow testing; live carrier behavior requires an AppLink-provisioned environment.
+**Inbound callbacks**
 
-## Deployment notes
+| Callback | Path | Dedupe key |
+|---|---|---|
+| SMS received | `POST /api/applink/sms/receive` | `requestId` |
+| Delivery report | `POST /api/applink/sms/report` | `requestId` + normalised status |
+| Subscription notification | `POST /api/applink/subscription/notify` | `subscriberId` + `status` + `timeStamp` |
+| Charging notification | `POST /api/applink/caas/charging-notification` | `externalTrxId` + `statusCode` |
 
-No production deployment configuration is included. A live deployment needs:
+All four acknowledge `200 S1000` before work, verify `applicationId` where present, deduplicate, and
+strip `password` before logging.
 
-- A stable HTTPS origin for the client, API, and all four callback routes.
-- A static server egress IP registered with AppLink.
-- Public callback URLs registered in the AppLink portal and restricted to approved AppLink source IPs at the network edge.
-- Persistent storage for `DB_PATH` and an always-running API process for scheduled jobs.
-- Production secrets supplied by the host’s secret manager, not committed files.
-- A security and payment-flow review before enabling live charges.
+**Charging rule:** persist `externalTrxId` before debit. A failed verification retries the same
+`requestCorrelator`. Never start a second debit to retry a verification.
 
-## Limitations and production readiness
+---
 
-- IELTS bands and all readiness/rubric scores are practice estimates, not official or externally validated scores. Off-topic, repetitive, or too-short IELTS answers are capped.
-- Web Speech API support varies by browser. Chrome or Edge is recommended; unsupported browsers still allow timed practice but have no transcript-based scoring.
-- Gaze and posture estimates require camera permission. Microphone-only mode cannot provide those measurements or a local video replay.
-- AI generation depends on free OpenRouter model availability and quota. The fallback chain cannot guarantee a response.
-- Cohort invitations and candidate data are demo/prototype behavior; they are not a complete production recruitment pipeline.
-- AppLink live mode has not been validated with provisioned production credentials. A production deployment needs a static egress IP, public HTTPS callback URLs registered with AppLink, IP restrictions at the network edge, and end-to-end tests with whitelisted numbers.
-- **Do not use live mode with real subscribers until billing unlock fallbacks, callback processing, subscription state, and consent handling have had a dedicated production review.** The current project is a prototype, not a certified payment service.
+## API overview
 
-## Repository layout
+| Area | Routes |
+|---|---|
+| Health | `GET /api/health` |
+| Auth | `POST /api/auth/otp/request`, `/verify`, `/firebase`, `/logout`; `GET /api/auth/me` |
+| Reports | `POST /api/sessions/analyze`; `GET /api/reports`, `/api/reports/:id`; `DELETE /api/reports/:id` |
+| Sharing | `POST/DELETE /api/reports/:id/share`; `POST/GET/DELETE /api/reports/:id/video` |
+| Billing | `POST /api/billing/caas/initiate`, `/verify`; `GET /api/billing/sub/status`; `POST /api/billing/sub/start`, `/stop` |
+| AI | `GET /api/ai/status`; `POST /api/ai/interview/plan`, `/ielts/plan`, `/interview/evaluate`, `/polish` |
+| Institutions | `POST/GET /api/orgs`, `/api/orgs/mine`, members, invites, cohorts, overview, billing |
+| Mentor | `GET /api/org/mentor/reports`; `POST /api/org/mentor/reports/:id/feedback` |
+| SMS | `POST /api/sms/send`, `/cheat-sheet`; `GET /api/sms/logs` |
+| Webhooks | 4 AppLink callbacks listed above |
+| Simulator | `POST /api/simulator/charge` (mock modes only) |
+
+AI generation and evaluation allow guest access with a guest cookie and per-cookie/per-IP rate limits.
+Billing, report ownership and institution actions still require a verified session.
+
+---
+
+## Deployment
+
+### Vercel (frontend)
+
+- Root directory: `pitchmirror-pro/client`
+- Build command: `npm run build`
+- Output: `dist`
+- `client/vercel.json` rewrites `/api/*` to the Railway API, keeping cookies same-origin.
+- Set `VITE_FIREBASE_*` at build time if institution Google/email login is enabled.
+
+### Railway (API)
+
+- Root directory: `pitchmirror-pro/server`
+- Build: `npm ci --include=dev && npm run build`
+- Start: `sh start.sh`
+- Health check: `/api/health`
+- Mount a volume at `/data` and set:
+  - `DB_PATH=/data/pitchmirror.db`
+  - `VIDEO_DIR=/data/videos`
+- Set `FIXIE_PROXY_URL` at runtime only. Do not set `HTTPS_PROXY` as a build-time variable.
+- Register all four public callback URLs in the AppLink portal and allow-list the Fixie egress IP.
+
+### Production checklist
+
+- [ ] `APPLINK_MODE=live` and real credentials in the host secret manager
+- [ ] AppLink callback URLs registered
+- [ ] Fixie egress IP allow-listed
+- [ ] `/data` volume mounted; SQLite and video paths persistent
+- [ ] Firebase authorized domain added
+- [ ] Valid OpenRouter keys, or predefined questions only
+- [ ] HTTPS with a complete certificate chain
+- [ ] Rotate any credentials that have appeared in logs, screenshots, or chat
+
+---
+
+## Project structure
 
 ```text
-.
+PitchMirror-by-App_ocalypse/
 ├── README.md
 ├── docs/
-│   ├── pitchmirror-architecture-corrected.md
+│   ├── PitchMirror_Demo_Video_Brief.md
+│   ├── PitchMirror-Pro-Concept-Brief.md
 │   └── PitchMirror_Pro_Architecture_Corrected_v2.docx
 └── pitchmirror-pro/
-    ├── client/
-    │   ├── public/models/              # Local MediaPipe model
-    │   ├── public/wasm/                # MediaPipe runtime
+    ├── client/                 # React 19 + Vite SPA
+    │   ├── public/models/      # MediaPipe model
+    │   ├── public/wasm/        # MediaPipe runtime
     │   └── src/
-    │       ├── components/
-    │       ├── lib/                    # API, rules, arenas, speech, vision, pins, storage
-    │       └── screens/                # Home, arenas, reports, progress, simulator
-    ├── server/
-    │   ├── .env.example
-    │   └── src/
-    │       ├── ai/                     # OpenRouter fallback + arena question schemas
-    │       ├── applink/                # Server-only carrier client
-    │       ├── db/                     # SQLite schema and helpers
-    │       ├── routes/
-    │       └── webhooks/
-    ├── docs/diagrams/                  # Original design diagrams
+    │       ├── components/     # AppShell, UI primitives
+    │       ├── lib/            # api, arenas, rules, speech, vision, recorder
+    │       └── screens/        # Landing, ArenaRunner, Report, Progress, Org
+    ├── server/                 # Express 5 + TypeScript + SQLite
+    │   ├── src/
+    │   │   ├── ai/             # OpenRouter, interview, IELTS, evaluate, polish
+    │   │   ├── applink/        # server-only carrier client
+    │   │   ├── db/             # schema, seeds, helpers
+    │   │   ├── routes/         # auth, sessions, orgs, video, billing, sms
+    │   │   └── webhooks/       # four AppLink callbacks
+    │   ├── data/               # local SQLite + private video (gitignored)
+    │   ├── railway.toml
+    │   └── start.sh
+    ├── docs/
+    │   ├── B2B_BUILD_CONTEXT.md
+    │   └── diagrams/
     ├── BUILD_LOG.md
+    └── README.md               # detailed application docs
 ```
+
+---
+
+## Status
+
+- **Frontend:** deployed on Vercel; production alias serves the app and proxies `/api/*`.
+- **API:** deployed on Railway; health reports `mode:"live"`, `applicationId:"APP_019180"`,
+  `db:"/data/pitchmirror.db"`.
+- **AppLink:** OTP, CaaS, subscription and SMS enabled; four inbound callbacks. Carrier test
+  tariffs may differ from the commercial BDT 5/15 plan until the portal tariff is finalised.
+- **AI:** optional free-model generation and evaluation; deterministic fallback remains.
+- **Tests:** client build and server typecheck/build pass. No automated unit or integration suite yet.
+
+---
+
+## Limitations and roadmap
+
+- IELTS bands and readiness scores are practice estimates, not official scores.
+- Live AppLink traffic depends on carrier provisioning, allow-listed egress and callback registration.
+- Institution seat plans and invoicing are manual; the UI stays minimal.
+- Individual video is browser-local. Institution video is a private server copy after consent.
+- No automated test suite yet.
+- Roadmap: R2/S3 storage adapter, Vitest/Supertest, Redis-backed queue, custom domain, additional
+  carrier partnerships.
+
+---
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [`pitchmirror-pro/README.md`](pitchmirror-pro/README.md) | Detailed application and deployment guide |
+| [`pitchmirror-pro/docs/B2B_BUILD_CONTEXT.md`](pitchmirror-pro/docs/B2B_BUILD_CONTEXT.md) | Institution/mentor/video build notes |
+| [`pitchmirror-pro/BUILD_LOG.md`](pitchmirror-pro/BUILD_LOG.md) | Build history, fixes and verification evidence |
+| [`docs/PitchMirror_Demo_Video_Brief.md`](docs/PitchMirror_Demo_Video_Brief.md) | Two-minute demo script and visual direction |
+| [`docs/PitchMirror-Pro-Concept-Brief.md`](docs/PitchMirror-Pro-Concept-Brief.md) | Product concept and market context |
+
+---
+
+## Credits
+
+- Built for **AppQuest 2.0** — Theme 2, Category 05, UN SDG 4 & 8.
+- AppLink contract and tooling: **hSenid Mobile Solutions**.
+- Carrier network: **Banglalink**, Bangladesh.
+- On-device vision: **MediaPipe**.
+- Optional AI: **OpenRouter** free models.
+- UI direction derived from a Google Stitch design export, rebuilt as a working React app.
 
 ## License
 
-No project license is currently included. Contact the repository owner before reusing or redistributing this code.
+No project license is currently included. Contact the repository owner before reusing or
+redistributing the code.
