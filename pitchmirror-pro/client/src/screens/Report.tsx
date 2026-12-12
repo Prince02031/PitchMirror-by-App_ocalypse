@@ -113,7 +113,6 @@ export function ReportScreen() {
   const [learnerOrgId, setLearnerOrgId] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareActive, setShareActive] = useState(false);
-  const [rewriteLoading, setRewriteLoading] = useState(false);
   const [mentorTips, setMentorTips] = useState<
     Array<{ id: number; tip_text: string; sender_msisdn: string; received_at: string }>
   >([]);
@@ -622,50 +621,6 @@ export function ReportScreen() {
   useEffect(() => {
     setShareActive(Boolean(report?.sharedCohortId));
   }, [report?.id, report?.sharedCohortId]);
-
-  // Older reports and runs where the AI rewrite failed still get a cleaned rewrite.
-  useEffect(() => {
-    if (!report || !unlocked) return;
-    if (report.analysis.sayThisInstead?.trim()) return;
-    const words = report.analysis.transcript.trim().split(/\s+/).filter(Boolean).length;
-    if (words < 8) return;
-    let cancelled = false;
-    setRewriteLoading(true);
-    void api
-      .polishTranscript({
-        transcript: report.analysis.transcript,
-        mode: report.mode,
-        prompt: report.prompt,
-      })
-      .then((response) => {
-        if (cancelled) return;
-        if (response?.statusCode === "S1000" && response.polished?.trim()) {
-          upsertReports([
-            {
-              ...report,
-              analysis: {
-                ...report.analysis,
-                sayThisInstead: response.polished.trim(),
-              },
-            },
-          ]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setRewriteLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    report?.id,
-    report?.analysis.transcript,
-    report?.analysis.sayThisInstead,
-    report?.mode,
-    report?.prompt,
-    unlocked,
-    upsertReports,
-  ]);
 
   const shareWithMentor = async () => {
     if (!report || !learnerOrgId) return;
@@ -1265,13 +1220,13 @@ export function ReportScreen() {
           <Card>
             <div className="flex items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 font-serif text-xl text-ink">
-                <Sparkles size={18} className="text-primary" /> Say this instead
+                <MessageSquare size={18} className="text-primary" /> Your spoken answer
               </h3>
               <Chip tone={!unlocked ? "neutral" : "good"}>
-                {!unlocked ? "locked" : "rewrite"}
+                {!unlocked ? "locked" : "transcript"}
               </Chip>
             </div>
-            <div className="mt-3 space-y-2">
+            <div className="mt-3">
               <div className="rounded-lg bg-danger-soft/40 p-3">
                 <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-danger">
                   <X size={12} /> Original spoken delivery
@@ -1292,33 +1247,15 @@ export function ReportScreen() {
                 )}
               </div>
               {unlocked ? (
-                <div className="rounded-lg bg-accent-soft/35 p-3">
-                  <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-accent">
-                    <Check size={12} /> Polished rewrite
-                  </p>
-                  <p
-                    className={cn(
-                      "mt-1 text-[13px] font-semibold leading-relaxed text-ink",
-                      !analysis.sayThisInstead?.trim() && "italic text-muted",
-                    )}
-                  >
-                    {analysis.sayThisInstead?.trim() ||
-                      (rewriteLoading
-                        ? "Generating rewrite…"
-                        : "No rewrite generated for this run. Try a longer answer.")}
-                  </p>
-                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-soft">
-                    {report?.smsAvailable === false
-                      ? "Rewrite saved in this report"
-                      : "Full pocket sheet available by SMS"}
-                  </p>
-                </div>
+                <p className="mt-2 text-[11px] font-semibold text-soft">
+                  Polished rewrite sent via SMS.
+                </p>
               ) : null}
             </div>
             {!unlocked ? (
               <div className="mt-3 flex items-center justify-between rounded-lg bg-surface-2 p-2.5">
                 <span className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
-                  <Lock size={14} className="text-primary" /> Full rewrite locked
+                  <Lock size={14} className="text-primary" /> Full report locked
                 </span>
                 <button onClick={() => setStage("choose")} className="btn-primary px-3 py-1.5 text-[12px]">
                   Unlock <ArrowRight size={13} />
