@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { withUser, type AuthedRequest } from "../auth.js";
+import { withOptionalUser, type OptionalAuthRequest } from "../auth.js";
 import { config } from "../config.js";
 import { AiUnavailableError, discoverFreeModels } from "../ai/openrouter.js";
 import { generateInterviewPlan } from "../ai/interview.js";
@@ -44,8 +44,8 @@ const buckets = new Map<string, number[]>();
 const PLAN_LIMIT_PER_HOUR = 10;
 const EVALUATE_LIMIT_PER_HOUR = 30;
 
-function allow(kind: "plan" | "evaluate", userId: number, limit: number): boolean {
-  const key = `${kind}:${userId}`;
+function allow(kind: "plan" | "evaluate", rateKey: string, limit: number): boolean {
+  const key = `${kind}:${rateKey}`;
   const now = Date.now();
   const recent = (buckets.get(key) ?? []).filter((stamp) => now - stamp < 60 * 60 * 1000);
   if (recent.length >= limit) {
@@ -92,8 +92,8 @@ aiRouter.get("/status", async (_req, res) => {
   });
 });
 
-aiRouter.post("/interview/plan", withUser, async (req, res) => {
-  const user = (req as AuthedRequest).user;
+aiRouter.post("/interview/plan", withOptionalUser, async (req, res) => {
+  const rateKey = (req as OptionalAuthRequest).rateKey;
   if (!config.openrouterApiKey) {
     res.json({
       statusCode: "E1309",
@@ -111,7 +111,7 @@ aiRouter.post("/interview/plan", withUser, async (req, res) => {
     });
     return;
   }
-  if (!allow("plan", user.id, PLAN_LIMIT_PER_HOUR)) {
+  if (!allow("plan", rateKey, PLAN_LIMIT_PER_HOUR)) {
     res.status(429).json({
       statusCode: "E1318",
       statusDetail: `Free AI plan limit reached (${PLAN_LIMIT_PER_HOUR} per hour). Use the predefined set.`,
@@ -150,8 +150,8 @@ aiRouter.post("/interview/plan", withUser, async (req, res) => {
   }
 });
 
-aiRouter.post("/interview/evaluate", withUser, async (req, res) => {
-  const user = (req as AuthedRequest).user;
+aiRouter.post("/interview/evaluate", withOptionalUser, async (req, res) => {
+  const rateKey = (req as OptionalAuthRequest).rateKey;
   if (!config.openrouterEvalApiKey) {
     res.json({
       statusCode: "E1309",
@@ -169,7 +169,7 @@ aiRouter.post("/interview/evaluate", withUser, async (req, res) => {
     });
     return;
   }
-  if (!allow("evaluate", user.id, EVALUATE_LIMIT_PER_HOUR)) {
+  if (!allow("evaluate", rateKey, EVALUATE_LIMIT_PER_HOUR)) {
     res.status(429).json({
       statusCode: "E1318",
       statusDetail: `Free AI evaluation limit reached (${EVALUATE_LIMIT_PER_HOUR} per hour). Rule-based STAR is still available.`,
@@ -198,8 +198,8 @@ aiRouter.post("/interview/evaluate", withUser, async (req, res) => {
   }
 });
 
-aiRouter.post("/polish", withUser, async (req, res) => {
-  const user = (req as AuthedRequest).user;
+aiRouter.post("/polish", withOptionalUser, async (req, res) => {
+  const rateKey = (req as OptionalAuthRequest).rateKey;
   if (!config.openrouterEvalApiKey) {
     res.json({
       statusCode: "E1309",
@@ -217,7 +217,7 @@ aiRouter.post("/polish", withUser, async (req, res) => {
     });
     return;
   }
-  if (!allow("evaluate", user.id, EVALUATE_LIMIT_PER_HOUR)) {
+  if (!allow("evaluate", rateKey, EVALUATE_LIMIT_PER_HOUR)) {
     res.status(429).json({
       statusCode: "E1318",
       statusDetail: `Free AI evaluation limit reached (${EVALUATE_LIMIT_PER_HOUR} per hour).`,
@@ -247,8 +247,8 @@ aiRouter.post("/polish", withUser, async (req, res) => {
   }
 });
 
-aiRouter.post("/ielts/plan", withUser, async (req, res) => {
-  const user = (req as AuthedRequest).user;
+aiRouter.post("/ielts/plan", withOptionalUser, async (req, res) => {
+  const rateKey = (req as OptionalAuthRequest).rateKey;
   if (!config.openrouterApiKey) {
     res.json({
       statusCode: "E1309",
@@ -266,7 +266,7 @@ aiRouter.post("/ielts/plan", withUser, async (req, res) => {
     });
     return;
   }
-  if (!allow("plan", user.id, PLAN_LIMIT_PER_HOUR)) {
+  if (!allow("plan", rateKey, PLAN_LIMIT_PER_HOUR)) {
     res.status(429).json({
       statusCode: "E1318",
       statusDetail: `Free AI plan limit reached (${PLAN_LIMIT_PER_HOUR} per hour). Use the predefined set.`,
