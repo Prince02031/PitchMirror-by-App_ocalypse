@@ -562,6 +562,11 @@ export function ReportScreen() {
   const resendSms = async () => {
     const targetReportId = await ensureServerReport();
     const response = await api.cheatSheet(targetReportId);
+    if (response?.statusCode === "E1313") {
+      setToast("Verify your Banglalink SIM first to send a live SMS.");
+      beginBind("sub");
+      return;
+    }
     const delivered = response?.statusCode === "S1000";
     const sent =
       typeof response?.message === "string" && response.message.trim()
@@ -576,7 +581,9 @@ export function ReportScreen() {
     setToast(
       delivered
         ? "Pocket cheat-sheet sent through /sms/send."
-        : "SMS endpoint unavailable — local preview only.",
+        : response?.statusDetail
+          ? `${String(response.statusDetail)} (${String(response.statusCode ?? "ERR")})`
+          : "SMS endpoint unavailable — local preview only.",
     );
   };
 
