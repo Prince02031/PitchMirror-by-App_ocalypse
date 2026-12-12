@@ -67,11 +67,14 @@ function unavailable(res: Response, error: AiUnavailableError): void {
   const summary = summarize(error.attempts);
   const allRateLimited =
     error.attempts.length > 0 && error.attempts.every((item) => /HTTP 429/.test(item.reason));
+  const authRefused = error.attempts.some((item) => /HTTP 40[13]/.test(item.reason));
   res.json({
     statusCode: "E1601",
-    statusDetail: allRateLimited
-      ? `OpenRouter free daily limit reached (${summary}). Wait for the reset or use the predefined set.`
-      : `Free models failed (${summary}). Try again in a minute or use the predefined set.`,
+    statusDetail: authRefused
+      ? `OpenRouter rejected the API key (${summary}). Replace OPENROUTER_API_KEY or OPENROUTER_EVAL_API_KEY on the server, or use the predefined set.`
+      : allRateLimited
+        ? `OpenRouter free daily limit reached (${summary}). Wait for the reset or use the predefined set.`
+        : `Free models failed (${summary}). Try again in a minute or use the predefined set.`,
     attempts: error.attempts,
     fallback: true,
   });
