@@ -107,6 +107,33 @@ authRouter.post("/otp/request", async (req, res) => {
       logWebhook("otp", "out", { msisdn, referenceNo: "***" }, "S1000");
       res.json({ statusCode: "S1000", statusDetail: "Success", referenceNo });
     } catch (error) {
+      // If the subscriber is already registered on Banglalink, /otp/request returns E1351.
+      // Confirm via getSubscriberChargingInfo and send a sign-in code via /sms/send instead.
+      try {
+        const info = await applink.chargingInfo([msisdn]);
+        const list = Array.isArray(info.subscriberInfo) ? info.subscriberInfo : [];
+        const status = String((list[0] as { subscriptionStatus?: string } | undefined)?.subscriptionStatus ?? "").toUpperCase();
+        if (status.startsWith("REGISTERED") || status.startsWith("TRIAL")) {
+          const code = String(Math.floor(100000 + Math.random() * 900000));
+          await applink.sendSms(
+            [msisdn],
+            `[PitchMirror] Already subscribed. Your sign-in code is ${code}. Valid for 5 minutes.`,
+          );
+          db.prepare(
+            `INSERT INTO otps (key, code, expires_at, attempts) VALUES (?, ?, ?, 0)
+             ON CONFLICT(key) DO UPDATE SET code = excluded.code, expires_at = excluded.expires_at, attempts = 0`,
+          ).run(msisdn, `sms:${code}`, Date.now() + 5 * 60 * 1000);
+          logWebhook("otp", "out", { msisdn, channel: "sms-signin", status }, "S1000");
+          res.json({
+            statusCode: "S1000",
+            statusDetail: "Already registered on Banglalink. Sign-in code sent via SMS.",
+            alreadyRegistered: true,
+          });
+          return;
+        }
+      } catch {
+        /* fall through to original OTP error */
+      }
       const code = error instanceof Error && "statusCode" in error ? String(error.statusCode) : "E1601";
       res.json({ statusCode: code, statusDetail: "OTP request failed at the platform." });
     }
@@ -144,16 +171,19 @@ authRouter.post("/otp/verify", async (req, res) => {
     return;
   }
 
+  const isLocalSms = row.code.startsWith("sms:");
   let ok = false;
-  if (config.mode === "live") {
+  if (isLocalSms) {
+    ok = otp.trim() === row.code.slice(4);
+  } else if (config.mode === "live") {
     try {
-      const response = await applink.verifyOtp(row.code, otp);
+      const response = await applink.verifyOtp(row.code, otp.trim());
       ok = response.statusCode === "S1000";
     } catch {
       ok = false;
     }
   } else {
-    ok = otp === row.code;
+    ok = otp.trim() === row.code;
   }
 
   if (!ok) {
@@ -164,7 +194,14 @@ authRouter.post("/otp/verify", async (req, res) => {
 
   db.prepare("DELETE FROM otps WHERE key = ?").run(msisdn);
   const user = ensureUser(msisdn);
-  db.prepare("UPDATE users SET otp_verified = 1 WHERE id = ?").run(user.id);
+  if (isLocalSms) {
+    db.prepare(
+      "UPDATE users SET otp_verified = 1, sub_status = 'REGISTERED', sub_confirmed_at = datetime('now') WHERE id = ?",
+    ).run(user.id);
+    user.sub_status = "REGISTERED";
+  } else {
+    db.prepare("UPDATE users SET otp_verified = 1 WHERE id = ?").run(user.id);
+  }
   issueSession(res, user);
   logWebhook("otp", "in", { msisdn, status: "verified" }, "S1000");
   res.json({ statusCode: "S1000", statusDetail: "Success", subscriptionStatus: user.sub_status });

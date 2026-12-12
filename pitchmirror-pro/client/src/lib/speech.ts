@@ -116,13 +116,16 @@ export function startSpeech(
         if (!repeated) {
           finalText += `${display} `;
           const endMs = now;
-          if (display && options.onSegment) {
-            options.onSegment({
-              text: display,
-              alternatives: alternatives.slice(1),
-              startMs: utteranceStartMs || endMs,
-              endMs,
-            });
+          if (display) {
+            options.onBanglish?.(display);
+            if (options.onSegment) {
+              options.onSegment({
+                text: display,
+                alternatives: alternatives.slice(1),
+                startMs: utteranceStartMs || endMs,
+                endMs,
+              });
+            }
           }
           lastFinal = { text: display, at: now };
         }
@@ -136,7 +139,11 @@ export function startSpeech(
   };
 
   recognition.onerror = (event) => {
-    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+    if (
+      event.error === "not-allowed" ||
+      event.error === "service-not-allowed" ||
+      event.error === "audio-capture"
+    ) {
       active = false;
     }
   };
@@ -149,74 +156,17 @@ export function startSpeech(
       const track = options.audioTrack;
       if (track && track.readyState !== "live") return;
       try {
-        if (track) recognition.start(track);
-        else recognition.start();
+        recognition.start();
       } catch {
         /* already starting */
       }
     }, 250);
   };
 
-  let banglaRecognition: RecognitionLike | null = null;
-  let banglaTrack: MediaStreamTrack | null = null;
-  if (options.audioTrack && options.onBanglish) {
-    try {
-      banglaTrack = options.audioTrack.clone();
-    } catch {
-      banglaTrack = null;
-    }
-  }
-  if (options.audioTrack && banglaTrack && options.onBanglish) {
-    const bangla = new Ctor();
-    bangla.continuous = true;
-    bangla.interimResults = false;
-    bangla.lang = "bn-BD";
-    bangla.maxAlternatives = 3;
-    bangla.onresult = (event) => {
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        if (!result.isFinal) continue;
-        const text = result[0]?.transcript?.trim() ?? "";
-        if (text) options.onBanglish?.(text);
-      }
-    };
-    bangla.onerror = () => {
-      banglaRecognition = null;
-    };
-    bangla.onend = () => {
-      if (!active) return;
-      window.setTimeout(() => {
-        if (!active || !banglaTrack || banglaTrack.readyState !== "live") return;
-        try {
-          bangla.start(banglaTrack);
-        } catch {
-          /* second recogniser is optional */
-        }
-      }, 250);
-    };
-    try {
-      bangla.start(banglaTrack);
-      banglaRecognition = bangla;
-    } catch {
-      banglaRecognition = null;
-    }
-  }
-
   try {
-    if (options.audioTrack) recognition.start(options.audioTrack);
-    else recognition.start();
+    recognition.start();
   } catch {
-    try {
-      recognition.start();
-    } catch {
-      try {
-        banglaRecognition?.stop();
-        banglaTrack?.stop();
-      } catch {
-        /* optional recogniser */
-      }
-      return { supported: false };
-    }
+    return { supported: false };
   }
 
   return {
@@ -226,16 +176,6 @@ export function startSpeech(
       active = false;
       try {
         recognition.stop();
-      } catch {
-        /* already stopped */
-      }
-      try {
-        banglaRecognition?.stop();
-      } catch {
-        /* already stopped */
-      }
-      try {
-        banglaTrack?.stop();
       } catch {
         /* already stopped */
       }

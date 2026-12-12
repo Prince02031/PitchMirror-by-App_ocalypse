@@ -4,7 +4,7 @@
  * clearly-labelled local sandbox.
  */
 
-const TIMEOUT_MS = 6000;
+const TIMEOUT_MS = 16000;
 
 interface CallOptions {
   /** Override the default timeout for slow endpoints such as AI generation. */

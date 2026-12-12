@@ -103,6 +103,8 @@ export function ReportScreen() {
   const [bindMsisdn, setBindMsisdn] = useState("");
   const [bindOtp, setBindOtp] = useState("");
   const [bindCode, setBindCode] = useState<string | null>(null);
+  const [bindSent, setBindSent] = useState(false);
+  const [bindAlreadyReg, setBindAlreadyReg] = useState(false);
   const [bindError, setBindError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<"caas" | "sub" | null>(null);
   const [mentorNote, setMentorNote] = useState("");
@@ -430,6 +432,8 @@ export function ReportScreen() {
     setBindError(null);
     setBindOtp("");
     setBindCode(null);
+    setBindSent(false);
+    setBindAlreadyReg(false);
     setStage("bind");
   };
 
@@ -444,11 +448,31 @@ export function ReportScreen() {
       setBindError(String(response.statusDetail ?? "OTP request failed."));
       return;
     }
-    const code = String(response?.demoOtp ?? generateOtp());
-    bindStart(tel, code);
-    setBindCode(code);
+    if (!response) {
+      // Offline / local sandbox fallback
+      const code = generateOtp();
+      bindStart(tel, code);
+      setBindCode(code);
+      setBindSent(true);
+      setBindAlreadyReg(false);
+      setBindError(null);
+      setToast("Local sandbox OTP generated below.");
+      return;
+    }
+    const demo = typeof response.demoOtp === "string" ? response.demoOtp : null;
+    const alreadyReg = response.alreadyRegistered === true;
+    bindStart(tel, demo ?? "LIVE-SMS");
+    setBindCode(demo);
+    setBindSent(true);
+    setBindAlreadyReg(alreadyReg);
     setBindError(null);
-    setToast("OTP sent. Demo code shown below.");
+    setToast(
+      demo
+        ? "Demo OTP shown below."
+        : alreadyReg
+          ? "Already registered — sign-in code sent via Banglalink SMS."
+          : "Verification PIN sent by Banglalink SMS.",
+    );
   };
 
   const confirmBind = async () => {
@@ -457,10 +481,24 @@ export function ReportScreen() {
       setBindError("Enter a valid Banglalink number.");
       return;
     }
-    const localOk = verifyOtp(bindOtp);
-    const response = await api.verifyOtp(tel, bindOtp);
-    if (!localOk && response?.statusCode !== "S1000") {
-      setBindError(String(response?.statusDetail ?? "Wrong code, expired, or too many attempts."));
+    const trimmedOtp = bindOtp.trim();
+    const response = await api.verifyOtp(tel, trimmedOtp);
+    if (response) {
+      if (response.statusCode !== "S1000") {
+        setBindError(String(response.statusDetail ?? "Wrong code, expired, or too many attempts."));
+        return;
+      }
+      verifyOtp(bindCode ?? trimmedOtp);
+      const subStatus = String(response.subscriptionStatus ?? "").toUpperCase();
+      if (subStatus.startsWith("REGISTERED") || subStatus.startsWith("TRIAL")) {
+        activateSubscription();
+        unlockReport(report.id);
+        setStage("closed");
+        setToast("Already registered on Banglalink — signed in and unlocked!");
+        return;
+      }
+    } else if (!verifyOtp(trimmedOtp)) {
+      setBindError("Wrong code, expired, or too many attempts.");
       return;
     }
     if (pendingAction === "sub") {
@@ -1464,24 +1502,32 @@ export function ReportScreen() {
                 aria-label="Banglalink number"
               />
             </div>
-            {bindCode ? (
+            {bindSent ? (
               <>
                 <div className="rounded-xl bg-surface-2 p-3 text-[12px] text-muted">
-                  Demo mode: your binding OTP is{" "}
-                  <span className="metric text-base font-bold text-primary">{bindCode}</span>. In
-                  production it arrives by SMS.
+                  {bindCode ? (
+                    <>
+                      Demo mode: your binding OTP is{" "}
+                      <span className="metric text-base font-bold text-primary">{bindCode}</span>. In
+                      production it arrives by SMS.
+                    </>
+                  ) : bindAlreadyReg ? (
+                    "This Banglalink number is already registered. Enter the 6-digit sign-in code sent via SMS to unlock."
+                  ) : (
+                    "Enter the verification PIN sent to your phone from Banglalink (21213)."
+                  )}
                 </div>
                 <input
                   value={bindOtp}
-                  onChange={(event) => setBindOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="6-digit OTP"
+                  onChange={(event) => setBindOtp(event.target.value.replace(/\D/g, "").slice(0, 8))}
+                  placeholder="Enter SMS PIN / OTP"
                   inputMode="numeric"
                   className="input metric text-center text-lg tracking-[0.35em]"
                   aria-label="Binding OTP"
                 />
                 <button
                   onClick={() => void confirmBind()}
-                  disabled={bindOtp.length !== 6}
+                  disabled={bindOtp.length < 4 || bindOtp.length > 8}
                   className="btn-primary w-full py-2.5 text-sm"
                 >
                   Verify SIM &amp; continue <ArrowRight size={15} />
