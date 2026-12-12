@@ -85,10 +85,18 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
     body.analysis && typeof body.analysis === "object" && typeof body.analysis.readinessScore === "number"
       ? (body.analysis as ReportAnalysis)
       : buildAnalysis(mode, prompt, metrics, pins);
+  const requestedId =
+    typeof body.reportId === "string" && /^[a-zA-Z0-9_-]{4,64}$/.test(body.reportId)
+      ? body.reportId
+      : null;
+  const existing = requestedId
+    ? db.prepare("SELECT id FROM reports WHERE id = ?").get(requestedId)
+    : undefined;
   const createdAt = Date.now();
   const sessionId = randomId("s-");
-  const reportId = randomId("r-");
+  const reportId = requestedId && !existing ? requestedId : randomId("r-");
   const shareCode = randomId("").slice(0, 12).toUpperCase();
+  const isUnlocked = subscriptionActive(user) || hasOrgLearnerAccess(user.id);
 
   const report = {
     id: reportId,
@@ -97,7 +105,7 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
     mode,
     prompt,
     createdAt,
-    unlocked: false,
+    unlocked: isUnlocked,
     metrics,
     analysis,
   };
@@ -109,18 +117,17 @@ sessionsRouter.post("/analyze", withUser, (req, res) => {
 
   db.prepare(
     `INSERT INTO reports (id, session_id, user_id, unlocked, readiness_score, ielts_band_json, report_json, share_code)
-     VALUES (?, ?, ?, 0, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     reportId,
     sessionId,
     user.id,
+    isUnlocked ? 1 : 0,
     analysis.readinessScore,
     analysis.ieltsBand ? JSON.stringify(analysis.ieltsBand) : null,
     JSON.stringify({ ...report, videoKey: undefined }),
     shareCode,
   );
-
-  const isUnlocked = subscriptionActive(user) || hasOrgLearnerAccess(user.id);
   res.json({
     statusCode: "S1000",
     report: {

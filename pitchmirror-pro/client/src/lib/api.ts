@@ -104,6 +104,7 @@ export const api = {
   },
 
   analyze(payload: {
+    reportId?: string;
     mode: string;
     prompt: string;
     metrics: unknown;

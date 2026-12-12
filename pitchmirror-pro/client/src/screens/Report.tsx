@@ -273,6 +273,7 @@ export function ReportScreen() {
   const ensureServerReport = async (): Promise<string> => {
     if (report.sessionId || report.shareCode) return report.id;
     const synced = await api.analyze({
+      reportId: report.id,
       mode: report.mode,
       prompt: report.prompt,
       metrics: report.metrics,
@@ -285,7 +286,7 @@ export function ReportScreen() {
         videoKey: report.videoKey,
       };
       upsertReports([serverReport]);
-      navigate(`/report/${serverReport.id}`);
+      if (serverReport.id !== report.id) navigate(`/report/${serverReport.id}`);
       return serverReport.id;
     }
     return report.id;
@@ -492,7 +493,8 @@ export function ReportScreen() {
       const subStatus = String(response.subscriptionStatus ?? "").toUpperCase();
       if (subStatus.startsWith("REGISTERED") || subStatus.startsWith("TRIAL")) {
         activateSubscription();
-        unlockReport(report.id);
+        const syncedId = await ensureServerReport();
+        unlockReport(syncedId);
         setStage("closed");
         setToast("Already registered on Banglalink — signed in and unlocked!");
         return;
@@ -540,11 +542,12 @@ export function ReportScreen() {
         status: "REGISTERED",
       },
     });
-    const fresh = await api.report(report.id);
+    const targetReportId = await ensureServerReport();
+    const fresh = await api.report(targetReportId);
     if (fresh?.statusCode === "S1000" && fresh.report) {
       upsertReports([fresh.report as unknown as SessionReport]);
     }
-    unlockReport(report.id);
+    unlockReport(targetReportId);
     setStage("closed");
     setToast("Weekly Pass active. Unlimited reports unlocked.");
   };
@@ -557,7 +560,8 @@ export function ReportScreen() {
   );
 
   const resendSms = async () => {
-    const response = await api.cheatSheet(report.id);
+    const targetReportId = await ensureServerReport();
+    const response = await api.cheatSheet(targetReportId);
     const delivered = response?.statusCode === "S1000";
     const sent =
       typeof response?.message === "string" && response.message.trim()
