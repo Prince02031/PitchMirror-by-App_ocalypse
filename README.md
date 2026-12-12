@@ -72,48 +72,238 @@ breakdown, per-question STAR, transcript and timeline pins.
 
 ## Architecture
 
+PitchMirror splits compute across **five tiers** so high-bandwidth media processing happens locally in the browser while carrier billing, role-based access control, and persistent state stay isolated on a single-instance backend with a static egress IP.
+
+### 1. System Topology (5-Tier Architecture)
+
 ```mermaid
-flowchart LR
-    subgraph Browser
-        UI[React 19 SPA]
-        CAM[Camera + mic]
-        MP[MediaPipe Holistic]
-        SPEECH[Web Speech API]
-        IDB[(IndexedDB video)]
+flowchart TB
+    subgraph T1["Tier 1 · Browser Client (React 19 + Vite 8)"]
+        direction TB
+        UI["ArenaRunner · Report · Progress · OrgScreen"]
+        CAM["getUserMedia (Video + Audio)"]
+        MP["MediaPipe HolisticLandmarker<br/>(~10 FPS · local WASM + 13.6 MB task model)"]
+        WA["WebAudio RMS Analyser<br/>(120 ms tick · VAD 0.018 · pause ≥1.2 s)"]
+        WS["Web Speech API (en-IN)<br/>+ Banglish Localization (মানে · আসলে · এইটা)"]
+        REC["MediaRecorder (VP9/VP8/MP4)"]
+        IDB[("IndexedDB<br/>pitchmirror-db.videos")]
+        RULES["Deterministic Rule Engine & Pin Merger<br/>(lib/rules.ts · lib/pins.ts · lib/fillers.ts)"]
+
+        UI --> CAM
+        CAM --> MP & WA & WS & REC
+        REC --> IDB
+        MP & WA & WS --> RULES
     end
 
-    subgraph API["Express API (Railway)"]
-        AUTH[JWT / Firebase auth]
-        REPORTS[Reports and org access]
-        BILL[Billing / CaaS]
-        AI[OpenRouter optional]
-        JOBS[Background jobs]
-        DB[(SQLite)]
+    subgraph T2["Tier 2 · Same-Origin Proxy (Vercel)"]
+        VPROXY["Vercel rewrite (/api/:path*)<br/>First-party cookies: pm_token & pm_guest<br/>(HttpOnly · SameSite=Lax · Secure in production)"]
     end
 
-    APPLINK[Banglalink AppLink]
-    VERCEL[Vercel /api proxy]
+    subgraph T3["Tier 3 · Application API & Workers (Railway · Node.js 24 + Express 5)"]
+        direction TB
+        AUTH["Auth Middleware (src/auth.ts)<br/>withUser · withOptionalUser · withSession"]
+        RBAC["Org Access Guard (src/orgAccess.ts)<br/>owner · assigned mentor · admin aggregate-only"]
+        ROUTERS["REST Routers<br/>auth · sessions · billing · sms · ai · orgs · video · cohorts"]
+        HOOKS["4 Idempotent Webhooks (src/webhooks/applink.ts)<br/>200 S1000 ack-first · queueMicrotask · password strip"]
+        JOBS["Background Workers (src/jobs.ts · video.ts)<br/>5m CaaS reconcile · 1m SMS reminders · 1m sub expiry · 24h video cleanup sweep"]
+    end
 
-    UI --> CAM --> MP
-    UI --> SPEECH
-    UI --> IDB
-    UI -->|same-origin /api| VERCEL --> API
-    API --> DB
-    BILL --> APPLINK
-    APPLINK -->|4 webhooks| API
-    JOBS --> DB
+    subgraph T4["Tier 4 · Persistent Volume (/data on Railway)"]
+        SQLITE[("SQLite (node:sqlite · WAL)<br/>/data/pitchmirror.db · 21 tables")]
+        VDISK[("Private Video Disk<br/>/data/videos · 150 MB cap · HTTP Range 206")]
+    end
+
+    subgraph T5["Tier 5 · External Gateways"]
+        FIXIE["Fixie Static Egress Proxy<br/>(Runtime-only · NODE_USE_ENV_PROXY=1)"]
+        APPLINK["Banglalink AppLink (api.applink.com.bd)<br/>OTP · CaaS · Subscription · MT/MO SMS"]
+        OPENROUTER["OpenRouter Free-Model Pool<br/>Live :free discovery · separate generation/evaluation keys · fidelity guard"]
+        FIREBASE["Google Firebase Auth<br/>RS256 x509 cert verification"]
+    end
+
+    UI <-->|"HTTPS (same origin)"| VPROXY
+    VPROXY <-->|"HTTPS proxy"| AUTH
+    AUTH --> RBAC --> ROUTERS
+    ROUTERS <--> SQLITE
+    ROUTERS <--> VDISK
+    JOBS --> SQLITE & VDISK
+    ROUTERS -->|"AppLink client (15s timeout)"| FIXIE --> APPLINK
+    JOBS --> FIXIE
+    APPLINK -->|"4 carrier callbacks"| HOOKS --> SQLITE
+    ROUTERS -->|"Generate plans · evaluate · polish"| OPENROUTER
+    AUTH -->|"Verify ID token"| FIREBASE
 ```
 
-![Architecture](pitchmirror-pro/docs/diagrams/architecture.png)
+| System architecture | Two-step CaaS flow |
+|---|---|
+| ![Architecture](pitchmirror-pro/docs/diagrams/architecture.png) | ![CaaS flow](pitchmirror-pro/docs/diagrams/caas-flow.png) |
 
-**Data boundaries**
+#### Tier Breakdown
 
-- Individual video: IndexedDB only. The app does not upload it.
-- Institution video: uploaded only after the learner shares a report. Stored on private server disk,
-  streamed with authenticated HTTP Range requests.
-- Mentor access: active cohort assignment + active report share. Revoking the share removes access.
-- Admin access: aggregates and People, not raw learner reports or video.
-- AppLink credentials: server-side only. Never in the client bundle.
+1. **Tier 1 — Browser Runtime & On-Device Multimodal Engine (`client/src/lib/`)**
+   - **Computer Vision (`vision.ts`):** Loads `@mediapipe/tasks-vision` from local `/wasm` and `/models/holistic_landmarker.task` with a 4-stage delegate fallback (`GPU+blendshapes` → `CPU+blendshapes` → `GPU` → `CPU`). Computes aspect-corrected 3D head roll/yaw/pitch, iris/blendshape gaze deviation (lost-face frames score `0`), shoulder tilt, neck-to-shoulder slouch ratio, 3D forward lean, and rolling 20-frame shoulder sway (`fidget`).
+   - **Audio & Speech (`speech.ts`, `fillers.ts`, `ArenaRunner.tsx`):** WebAudio `AnalyserNode` samples time-domain RMS every `120 ms` to detect active speech (`RMS > 0.018`) and silence gaps (`≥ 1.2 s`). In parallel, browser `SpeechRecognition` (`en-IN`, `maxAlternatives = 3`) streams utterances through `localizeBanglish()` and `pickFillerText()` so English speech stays English while `mane`, `ashole`, and `aita` normalize to `মানে`, `আসলে`, and `এইটা`.
+   - **Pin Merger (`pins.ts`):** Combines vision events (`gaze < 45` for `≥ 1.5 s`, `posture < 62` for `≥ 2 s`, head tilt `≥ 15°`, open-hand gestures), speech pauses (`≥ 2.0 s`), and character-interpolated filler timestamps. Drops fillers inside pauses, deduplicates same-type pins within a `4 s` window keeping higher severity, and caps output at `40` pins.
+   - **Local Video (`recorder.ts`):** Feature-detects `video/webm;codecs=vp9,opus` → `vp8,opus` → `video/webm` → `video/mp4` at `2.5 Mbps` and writes blobs to IndexedDB (`pitchmirror-db.videos`).
+
+2. **Tier 2 — Same-Origin Proxy (`client/vercel.json`)**
+   - Rewrites `/api/:path*` to the Railway origin at the edge, so the browser sees one origin.
+   - Keeps browser requests same-origin so session (`pm_token`) and guest (`pm_guest`) cookies use `HttpOnly; SameSite=Lax` (`Secure` in production) without CORS preflights or third-party cookie blocking.
+
+3. **Tier 3 — Application API & In-Process Workers (`server/src/`)**
+   - **Environment Gate (`config.ts`):** Single environment reader; fails startup if credentials are missing or if only one of `APPLINK_CAAS_DEBIT_URL` / `APPLINK_CAAS_OTP_VERIFY_URL` is set.
+   - **AppLink Client (`applink/client.ts`):** Single `post()` helper with a `15 s` timeout, string-typed payloads, `toTelAddress()` normalization, `formatAmount()` validation, `tel:all` broadcast confirmation guard, and status-code classification (`pending`, `configuration`, `user-state`, `transient`, `client`).
+   - **Scheduled Workers (`jobs.ts`, `routes/video.ts`):** Unref'd interval workers handle 5-minute stuck CaaS reconciliation (`> 30 min` marked `UNKNOWN`, never re-debited), 1-minute pre-interview SMS reminders, 1-minute subscription expiry & 6-hour webhook dedupe cleanup, and 24-hour shared video retention cleanup.
+
+4. **Tier 4 — Persistent Volume (`/data` on Railway, `db/index.ts`, `routes/video.ts`)**
+   - **SQLite WAL (`/data/pitchmirror.db`):** Built-in `node:sqlite` with `WAL` journaling, `foreign_keys = ON`, and `5000 ms` busy timeout across 21 tables.
+   - **Private Video Disk (`/data/videos`):** Stores opt-in institution-shared WebM/MP4 files (`150 MB` limit), streamed only through authenticated HTTP `Range` (`206 Partial Content`) endpoints.
+
+5. **Tier 5 — External Gateways & Runtime-Only Static Egress (`server/start.sh`, `ai/openrouter.ts`)**
+   - **Runtime-Only Fixie Proxy (`start.sh`):** Exports `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY=$FIXIE_PROXY_URL` only when the container starts so build-time `mise`/`npm` traffic never routes through Fixie, while runtime AppLink calls egress from the allow-listed static IP.
+   - **OpenRouter & Firebase Gateways:** Live `:free` model discovery with separate generation and evaluation keys (`OPENROUTER_API_KEY` / `OPENROUTER_EVAL_API_KEY`), and cached Google x509 certificates for RS256 Firebase ID-token verification.
+
+#### Deployment Topology
+
+| Layer | Host / Service | Responsibility | Persistent State |
+|---|---|---|---|
+| **Client** | Vercel static hosting | React SPA, MediaPipe assets, `/api/:path*` rewrite | None (IndexedDB stays in the learner's browser) |
+| **API** | Railway container (`Node.js 24`) | Express routes, auth, RBAC, billing, SMS, AI orchestration, webhooks, workers | `/data` volume only |
+| **Database** | Railway volume | SQLite WAL, 21 tables, foreign keys, 5 s busy timeout | `/data/pitchmirror.db` |
+| **Video store** | Railway volume | Opt-in institution-shared video files, 150 MB upload cap | `/data/videos` |
+| **Static egress** | Fixie proxy | Allow-listed source IP for AppLink calls | None |
+| **Carrier** | Banglalink AppLink | OTP, CaaS, subscription, MT/MO SMS, four callbacks | Carrier-side ledger |
+| **Identity** | Firebase Auth | Google and email-link sign-in; RS256 ID tokens | Firebase project |
+| **AI** | OpenRouter | Optional question generation, STAR evaluation, polished rewrite | None (request-scoped) |
+
+**Trust boundaries**
+
+- The browser never receives `APPLINK_APP_ID`, `APPLINK_PASSWORD`, JWT secrets, or OpenRouter keys.
+- Vercel keeps cookies first-party; Railway validates its own signed JWT on every protected route.
+- AppLink callbacks enter through public HTTPS routes, acknowledge `200 S1000` first, then verify `applicationId`, deduplicate, and process asynchronously.
+- Institution video is served only through authenticated report routes, never as a public static directory.
+
+---
+
+### 2. Multimodal Practice & Scoring Pipeline
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Learner
+    participant AR as ArenaRunner (Browser)
+    participant CV as MediaPipe + WebAudio + WebSpeech
+    participant IDB as IndexedDB (Local Video)
+    participant AI as Express /api/ai/* (OpenRouter)
+    participant API as Express /api/sessions/analyze
+
+    Learner->>AR: Start Arena (Predefined or AI-generated stages)
+    AR->>CV: Start camera/mic streams, 10 FPS landmarker, 120ms RMS, SpeechRecognition
+    loop Every stage (Prep → Response)
+        CV-->>AR: Live gaze %, posture %, WPM, RMS bars, Banglish-localized transcript
+        AR-->>AR: Capture stage transcript delta & vision/pause pins
+        opt Interview Arena & wordCount >= 8
+            AR->>AI: POST /api/ai/interview/evaluate (async per-question STAR)
+            AI-->>AR: 0-9 beat scores, evidence quotes, missing beats, rewrite
+        end
+    end
+    Learner->>AR: Finish run
+    AR->>IDB: Stop MediaRecorder & save video blob under localId
+    AR->>AR: mergePins() + analyseWithRules() (deterministic baseline)
+    opt Transcript >= 8 words
+        AR->>AI: POST /api/ai/polish (rewrite + IELTS relevance review)
+        AI-->>AR: isFaithful()-verified rewrite (or cleanPolishedText fallback)
+    end
+    AR->>API: POST /api/sessions/analyze (metrics, pins, analysis, stages)
+    API-->>AR: Persisted report (redacted if locked; unlocked if subscribed / org learner)
+```
+
+---
+
+### 3. Authentication, Session & RBAC Matrix
+
+| Middleware / Guard | Cookie / Header | Behaviour in `live` mode | Who uses it |
+|---|---|---|---|
+| `withUser` (`src/auth.ts`) | `pm_token` (7-day JWT) or `Bearer` | Returns `401 E1313` if unauthenticated (falls back to `demoUser` in `mock` mode) | `/api/sessions/*`, `/api/reports/*`, `/api/billing/*`, `/api/sms/*`, `/api/orgs/*` |
+| `withOptionalUser` (`src/auth.ts`) | `pm_token` if present, else `pm_guest` (30-day UUID) | Never blocks guests; keys rate limits by `user:<id>` or `guest:<cookie>:<ip>` | `/api/ai/interview/plan`, `/api/ai/ielts/plan`, `/api/ai/interview/evaluate`, `/api/ai/polish` |
+| `withSession` (`src/auth.ts`) | `pm_token` (strict, no demo fallback in any mode) | Returns `401 E1313` if no verified session cookie exists | `GET /api/auth/me` (institution sign-in state check) |
+
+| Role (`src/orgAccess.ts`) | Report & Transcript Access | Video Access | Admin / Cohort Mutations |
+|---|---|---|---|
+| **Individual (`individual`)** | Own reports only (locked until BDT 5 CaaS or BDT 15 pass) | Local IndexedDB only (`zero cloud`) | None |
+| **Institution Learner (`org_learner`)** | Own reports (auto-unlocked while membership is `active`) | Local IndexedDB + can upload/delete private server copy on share | Can accept 1-use invite, share report, and revoke share |
+| **Institution Mentor (`org_mentor`)** | Full report (`unlocked = true`) only when assigned to cohort **and** share is active | Authenticated HTTP Range stream (`/api/reports/:id/video`); logs 30m-deduped `mentor_views` | Can post mentor feedback (`POST /api/org/mentor/reports/:id/feedback`) |
+| **Institution Admin (`org_admin`)** | **Denied** raw learner reports (`canViewReport` returns `false`) | **Denied** raw learner video | Create org, issue/revoke 1-use invites, remove members, view aggregate readiness and the People list |
+
+---
+
+### 4. Two-Step Carrier Billing & Webhook Settlement Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Banglalink Subscriber
+    participant UI as Report Screen
+    participant API as Express Billing + Charge
+    participant DB as SQLite Ledger
+    participant AL as Banglalink AppLink
+
+    User->>UI: Click "Charge BDT 5 via Banglalink"
+    UI->>API: POST /api/billing/caas/initiate { reportId }
+    API->>DB: Check existing PENDING/OTP_SENT/VERIFIED tx (reuse if present)
+    API->>DB: INSERT transactions (external_trx_id, status='PENDING', amount_bdt=500)
+    API->>AL: POST /caas/direct/debit (externalTrxId, amount:"5.00", Currency:"BDT")
+    AL-->>API: 200 OK · statusCode: "P1003" + 31-digit requestCorrelator
+    API->>DB: UPDATE transactions SET status='OTP_SENT', correlator=requestCorrelator
+    API-->>UI: P1003 (OTP sent — nothing charged yet)
+    User->>UI: Enter 6-digit carrier SMS OTP
+    UI->>API: POST /api/billing/caas/verify { externalTrxId, otp }
+    API->>AL: POST /caas/otp/verify (referenceNo: requestCorrelator, otp, sourceAddress)
+    AL-->>API: 200 OK · statusCode: "S1000"
+    API->>DB: UPDATE transactions SET status='VERIFIED'
+    AL->>API: POST /api/applink/caas/charging-notification (externalTrxId, statusCode, paidAmount, balanceDue)
+    API-->>AL: Immediate 200 {"statusCode":"S1000","statusDetail":"Success"}
+    API->>DB: Dedupe (charge:externalTrxId:statusCode) + settleChargingNotification()
+    Note over API,DB: Requires statusCode=="S1000", paidAmount >= 500 poisha, balanceDue == 0.<br/>Partial payments mark PARTIAL and never unlock.
+    API->>DB: UPDATE transactions SET status='SETTLED' & UPDATE reports SET unlocked=1
+```
+
+---
+
+### 5. Database Schema (SQLite WAL — 21 Tables)
+
+All tables live in `server/src/db/index.ts` under `PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;`.
+
+| Domain | Tables | Key Columns & Purpose |
+|---|---|---|
+| **1. Core Identity & Practice** | `users`, `otps`, `sessions`, `reports` | `users` stores `msisdn` (or `firebase:<uid>`), `firebase_uid`, `email`, and local subscription mirror (`sub_status`, `sub_expires_at`, `sub_confirmed_at`). `otps` stores 5-min TTL codes (`max 5 attempts`). `sessions` stores mode, prompt, duration, vision summary, and `scheduled_interview_at`. `reports` stores `unlocked`, `readiness_score`, `report_json`, and 12-char `share_code`. |
+| **2. Carrier Ledger & Webhooks** | `transactions`, `consent_log`, `sms_log`, `webhook_logs`, `webhook_dedupe` | `transactions` tracks `external_trx_id` (PK), `amount_bdt` (in poisha), `correlator`, `internal_trx_id`, `status` (`PENDING` / `OTP_SENT` / `VERIFIED` / `SETTLED` / `PARTIAL` / `FAILED` / `UNKNOWN`), and `simulated`. `consent_log` records disclosure wording and amount in poisha. `webhook_dedupe` enforces idempotency across a 6-hour rolling window. |
+| **3. B2B Institution & Private Video** | `orgs`, `org_members`, `org_invites`, `org_cohorts`, `org_cohort_members`, `mentor_assignments`, `report_shares`, `video_assets`, `mentor_views`, `mentor_feedback` | `orgs` tracks `plan`, `seats`, and billing metadata. `org_invites` stores 14-day, one-use invite codes (`accepted_at`). `report_shares` tracks revocable cohort-scoped shares (`revoked_at`). `video_assets` maps `report_id` to private disk `storage_key`, `mime_type`, and `bytes`. `mentor_views` logs 30-minute deduplicated views. |
+| **4. Legacy Cohort Challenge** | `cohorts`, `candidates` | Supports the standalone SIM-verified cohort challenge and candidate leaderboard (`/cohorts`). |
+
+---
+
+### 6. Privacy, Data Boundaries & Retention Matrix
+
+| Data Asset | Individual Mode (`For myself`) | Institution Mode (`For institution`) | Who Can Access | Retention & Deletion |
+|---|---|---|---|---|
+| **Camera Video** | Stored in browser **IndexedDB only** (`zero cloud`) | Uploaded to `/data/videos` **only after learner clicks Share** | Owner; assigned cohort mentor while share is active (**never** org admin) | Deleted on report delete, or auto-purged after `VIDEO_RETENTION_DAYS` (90d) |
+| **Raw Microphone Audio** | WebAudio RMS is computed locally; browser Web Speech recognition may use the browser vendor's service | Same; no audio file is created by PitchMirror | PitchMirror never receives a separate audio stream | Discarded when the stream stops; a shared institution video keeps its audio track until deletion or retention expiry |
+| **Speech Transcript & Metrics** | Stored in `reports.report_json` (redacted until unlocked) | Stored in `reports.report_json` (auto-unlocked for active org learners) | Owner; assigned cohort mentor while share is active | Deleted when owner deletes the report |
+| **AI Transcript & Answer Text** | Phone numbers and emails are regex-stripped (`stripPii`) from answer/polish payloads before the OpenRouter call | Same stripping; no chat history persisted | Ephemeral request to OpenRouter free models | Not stored as conversation history |
+| **AppLink Credentials** | `server/.env` / Railway variables only | Same — server-side only | Backend process only; `password` stripped from all webhook logs | Rotated via host secret manager |
+
+---
+
+### 7. Fault-Tolerance & Deterministic Fallbacks
+
+| Failure Scenario | Detection Mechanism | Automatic Fallback Behaviour |
+|---|---|---|
+| **OpenRouter rate limit (`429`), bad key (`401`), or timeout (`>12s`)** | `generateStructured()` catches HTTP/Zod errors across up to 6 models within a 18–22 s deadline | Question generation falls back to curated predefined sets; STAR scoring falls back to `ruleStarEvaluation()`; polish falls back to deterministic `fallbackPolish()` (`cleanPolishedText`). |
+| **AI hallucinates unsupported content in a rewrite** | `isFaithful()` requires `≥ 50%` stemmed content-token overlap with the transcript | Rejects the rewrite and falls back to `cleanPolishedText(transcript)`. |
+| **Camera blocked, busy, or unavailable** | `enableCamera()` catches `NotAllowedError` / `NotFoundError` / `NotReadableError` | Offers **Continue with microphone only** (`visionAvailable: false`); delivery score re-weights to `60% pace + 40% fillers` so gaze/posture are not penalized. |
+| **Browser lacks Web Speech API (Firefox / Safari)** | `browserSpeechSupported()` checks `SpeechRecognition ?? webkitSpeechRecognition` | Marks `transcriptSource: "none"` and `confidence: "estimated"`; scores delivery from MediaPipe + WebAudio RMS pauses/WPM. |
+| **Carrier webhook redelivery or malformed JSON** | Express error middleware on `/api/applink/*` + `isDuplicateWebhook()` SQLite PK check | Always returns HTTP `200 S1000` immediately to prevent carrier retry storms; duplicate keys are ignored inside `queueMicrotask`. |
+| **CaaS charge abandoned or notification delayed** | 5-minute reconciliation worker checks `PENDING` / `OTP_SENT` rows older than 30 minutes | Marks row `UNKNOWN` for audit without ever re-running `/caas/direct/debit` or rolling a new `externalTrxId`. |
 
 ---
 
