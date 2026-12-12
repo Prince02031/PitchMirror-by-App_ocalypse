@@ -126,9 +126,16 @@ export const useStore = create<State>()(
           const merged = new Map(s.reports.map((report) => [report.id, report]));
           for (const remote of incoming) {
             const local = merged.get(remote.id);
+            const localRewrite = local?.analysis?.sayThisInstead?.trim();
+            const remoteRewrite = remote.analysis?.sayThisInstead?.trim();
+            const analysis =
+              localRewrite && !remoteRewrite && remote.analysis
+                ? { ...remote.analysis, sayThisInstead: localRewrite }
+                : remote.analysis;
             merged.set(remote.id, {
               ...local,
               ...remote,
+              ...(analysis ? { analysis } : {}),
               videoKey: local?.videoKey ?? remote.videoKey,
             });
           }

@@ -113,6 +113,7 @@ export function ReportScreen() {
   const [learnerOrgId, setLearnerOrgId] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareActive, setShareActive] = useState(false);
+  const [rewriteLoading, setRewriteLoading] = useState(false);
   const [mentorTips, setMentorTips] = useState<
     Array<{ id: number; tip_text: string; sender_msisdn: string; received_at: string }>
   >([]);
@@ -621,6 +622,50 @@ export function ReportScreen() {
   useEffect(() => {
     setShareActive(Boolean(report?.sharedCohortId));
   }, [report?.id, report?.sharedCohortId]);
+
+  // Older reports and runs where the AI rewrite failed still get a cleaned rewrite.
+  useEffect(() => {
+    if (!report || !unlocked) return;
+    if (report.analysis.sayThisInstead?.trim()) return;
+    const words = report.analysis.transcript.trim().split(/\s+/).filter(Boolean).length;
+    if (words < 8) return;
+    let cancelled = false;
+    setRewriteLoading(true);
+    void api
+      .polishTranscript({
+        transcript: report.analysis.transcript,
+        mode: report.mode,
+        prompt: report.prompt,
+      })
+      .then((response) => {
+        if (cancelled) return;
+        if (response?.statusCode === "S1000" && response.polished?.trim()) {
+          upsertReports([
+            {
+              ...report,
+              analysis: {
+                ...report.analysis,
+                sayThisInstead: response.polished.trim(),
+              },
+            },
+          ]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRewriteLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    report?.id,
+    report?.analysis.transcript,
+    report?.analysis.sayThisInstead,
+    report?.mode,
+    report?.prompt,
+    unlocked,
+    upsertReports,
+  ]);
 
   const shareWithMentor = async () => {
     if (!report || !learnerOrgId) return;
@@ -1258,7 +1303,9 @@ export function ReportScreen() {
                     )}
                   >
                     {analysis.sayThisInstead?.trim() ||
-                      "No rewrite generated for this run. Try a longer answer."}
+                      (rewriteLoading
+                        ? "Generating rewrite…"
+                        : "No rewrite generated for this run. Try a longer answer.")}
                   </p>
                   <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-soft">
                     {report?.smsAvailable === false
