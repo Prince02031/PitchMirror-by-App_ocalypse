@@ -88,11 +88,7 @@ smsRouter.post("/cheat-sheet", withUser, async (req, res) => {
     report.analysis = { ...report.analysis, sayThisInstead: "" };
   }
 
-  if (
-    report.unlocked !== false &&
-    !report.analysis?.sayThisInstead?.trim() &&
-    config.openrouterEvalApiKey
-  ) {
+  if (report.unlocked !== false && !report.analysis?.sayThisInstead?.trim()) {
     if (transcriptWords >= 8) {
       try {
         const polished = await polishTranscript({

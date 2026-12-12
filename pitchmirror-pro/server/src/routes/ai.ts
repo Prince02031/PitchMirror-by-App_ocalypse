@@ -6,7 +6,7 @@ import { AiUnavailableError, discoverFreeModels } from "../ai/openrouter.js";
 import { generateInterviewPlan } from "../ai/interview.js";
 import { generateIeltsPlan } from "../ai/ielts.js";
 import { evaluateInterviewAnswers } from "../ai/evaluate.js";
-import { polishTranscript } from "../ai/polish.js";
+import { fallbackPolish, polishTranscript } from "../ai/polish.js";
 
 export const aiRouter = Router();
 
@@ -203,14 +203,6 @@ aiRouter.post("/interview/evaluate", withOptionalUser, async (req, res) => {
 
 aiRouter.post("/polish", withOptionalUser, async (req, res) => {
   const rateKey = (req as OptionalAuthRequest).rateKey;
-  if (!config.openrouterEvalApiKey) {
-    res.json({
-      statusCode: "E1309",
-      statusDetail: "AI rewrite is not configured (OPENROUTER_EVAL_API_KEY unset).",
-      fallback: true,
-    });
-    return;
-  }
   const parsed = PolishRequest.safeParse(req.body);
   if (!parsed.success) {
     res.json({
@@ -228,6 +220,19 @@ aiRouter.post("/polish", withOptionalUser, async (req, res) => {
     });
     return;
   }
+  if (!config.openrouterEvalApiKey) {
+    const fallback = fallbackPolish(parsed.data.transcript);
+    res.json({
+      statusCode: "S1000",
+      model: "",
+      polished: fallback,
+      fallback: true,
+      statusDetail: fallback
+        ? "AI rewrite is not configured. Using the cleaned transcript."
+        : "AI rewrite is not configured.",
+    });
+    return;
+  }
 
   try {
     const result = await polishTranscript(parsed.data);
@@ -236,9 +241,21 @@ aiRouter.post("/polish", withOptionalUser, async (req, res) => {
       model: result.model,
       polished: result.polished,
       assessment: result.assessment,
+      fallback: !result.model,
     });
   } catch (error) {
     if (error instanceof AiUnavailableError) {
+      const fallback = fallbackPolish(parsed.data.transcript);
+      if (fallback) {
+        res.json({
+          statusCode: "S1000",
+          model: "",
+          polished: fallback,
+          fallback: true,
+          statusDetail: "AI rewrite failed. Using the cleaned transcript.",
+        });
+        return;
+      }
       unavailable(res, error);
       return;
     }

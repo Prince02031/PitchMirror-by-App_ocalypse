@@ -607,11 +607,7 @@ export function ArenaRunner({ arena }: Props) {
     }
 
     const transcriptWords = enrichedAnalysis.transcript.trim().split(/\s+/).filter(Boolean).length;
-    if (
-      starEnabled === true &&
-      !enrichedAnalysis.sayThisInstead.trim() &&
-      transcriptWords >= 8
-    ) {
+    if (!enrichedAnalysis.sayThisInstead.trim() && transcriptWords >= 8) {
       const polished = await api.polishTranscript({
         transcript: enrichedAnalysis.transcript,
         mode: storeMode,
